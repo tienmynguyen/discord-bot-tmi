@@ -1,5 +1,6 @@
 const { connectMongo } = require("../database/mongo");
 const { resumeAll } = require("../games/baucuaManager");
+const { resumeReminders } = require("../utility/reminderManager");
 
 module.exports = async (client) => {
   console.log("Bot is ready!");
@@ -9,4 +10,5 @@ module.exports = async (client) => {
   });
   await connectMongo();
   await resumeAll(client);
+  await resumeReminders(client);
 };

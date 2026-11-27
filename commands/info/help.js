@@ -7,29 +7,37 @@ module.exports = {
     run: (client, message, args) => {
         const embed = new EmbedBuilder()
             .setColor("#00ccff")
-            .setTitle(`📖 Danh sách lệnh của Bot (Prefix: mi)`)
+            .setTitle("📖 Danh sách lệnh của Bot (Prefix: mi)")
             .setDescription("Dưới đây là toàn bộ các lệnh hiện có:")
             .addFields(
                 {
-                    name: "💰 Kinh tế & Điểm danh (Economy)",
+                    name: "💰 Kinh tế & Cửa hàng (Economy)",
                     value:
-                        "`midiemdanh` (hoặc `midaily`) - Điểm danh mỗi ngày nhận **500 xu**\n" +
-                        "`mixu [@user]` - Xem số dư xu (mặc định có **500 xu**)",
+                        "`midiemdanh` - Điểm danh mỗi ngày nhận **500 xu** (+300 xu mỗi mốc 7 ngày)\n" +
+                        "`mixu [@user]` - Xem số dư xu (mặc định **500 xu**)\n" +
+                        "`mitop` - Bảng xếp hạng Top 10 đại gia xu\n" +
+                        "`migive @user <xu>` - Chuyển xu cho người khác\n" +
+                        "`mishop` - Mua & trang bị danh hiệu (hiện trong `miinfo`)",
                 },
                 {
                     name: "🎮 Mini-games nhiều người (Chat)",
                     value:
-                        "`minoitu [từ mở đầu]` - Nối từ (2 ngày/lượt, không thưởng xu)\n" +
-                        "`midoanso [giới hạn]` - Đua đoán số (thắng **+100 xu**)\n" +
                         "`mibaucua [stop]` - Bầu Cua tự động 24/7 mỗi 1 phút (**100 xu**/lượt)\n" +
+                        "`mixidach [cược]` - Sòng Xì Dách nhiều người (nút bấm)\n" +
                         "`mixo @user [cược]` - Cờ Caro 3x3 vô hạn thời gian\n" +
-                        "`micovua @user [cược]` - Cờ Vua vô hạn thời gian",
+                        "`micovua @user [cược]` - Cờ Vua vô hạn thời gian\n" +
+                        "`mikbb @user [cược]` - Oẳn Tù Tì thách đấu\n" +
+                        "`midoanso [giới hạn]` - Đua đoán số (thắng **+100 xu**)\n" +
+                        "`minoitu [từ mở đầu]` - Nối từ (2 ngày/lượt, không thưởng xu)",
                 },
                 {
-                    name: "ℹ️ Thông tin (Info)",
+                    name: "ℹ️ Thông tin & Tiện ích (Info / Utility)",
                     value:
-                        "`miinfo [@user | server]` - Xem thông tin chi tiết user hoặc server\n" +
+                        "`miinfo [@user | server]` - Xem thông tin chi tiết user, xu, danh hiệu hoặc server\n" +
                         "`miavt [@user]` - Xem avatar\n" +
+                        "`miping` - Kiểm tra độ trễ bot & MongoDB Atlas\n" +
+                        "`mipoll <Câu hỏi> | <A> | <B>` - Tạo bình chọn nút bấm\n" +
+                        "`miremind <10m/2h> <nội dung>` - Đặt hẹn giờ nhắc nhở\n" +
                         "`mihelp` - Xem bảng lệnh này",
                 },
                 {
@@ -39,7 +47,7 @@ module.exports = {
                         "`misadboi` - Gửi ảnh meme sadboi\n" +
                         "`mixungtoi <tội lỗi>` - Xưng tội với Cha sứ giả troll (Kimi K3.1 Pro)\n" +
                         "`mipt <câu hỏi>` - Chat với AI (Kimi K3.1 Pro)\n" +
-                        "`midraw <mô tả>` - Vẽ ảnh AI (Gemini 3.1 Flash Image)",
+                        "`midraw <mô tả>` - Vẽ ảnh AI (**30 xu**/lần • Gemini 3.1 Flash Image)",
                 },
                 {
                     name: "🔊 Âm thanh (Voice)",
@@ -53,7 +61,9 @@ module.exports = {
                     value:
                         "`miban @user [lý do]` - Ban thành viên\n" +
                         "`mikick @user` - Kick thành viên\n" +
-                        "`mimute @user [lý do]` - Mute (troll)",
+                        "`mimute @user <10m/1h/0> [lý do]` - Timeout thật (0 để gỡ)\n" +
+                        "`miclear <1-100>` - Xóa hàng loạt tin nhắn\n" +
+                        "`miwelcome [#kênh | off]` - Bật/tắt chào mừng thành viên mới",
                 }
             )
             .setFooter({ text: `Yêu cầu bởi ${message.member.displayName}` })

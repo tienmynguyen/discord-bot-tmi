@@ -9,12 +9,14 @@ module.exports = {
 
     if (!result.ok) {
       return message.reply(
-        `⏳ Bạn đã điểm danh hôm nay rồi! Số dư hiện tại: **${result.balance} xu**. Hãy quay lại vào ngày mai.`
+        `⏳ Bạn đã điểm danh hôm nay rồi! Chuỗi hiện tại: **${result.streak} ngày** | Số dư: **${result.balance} xu**.`
       );
     }
 
+    const bonusText = result.bonus > 0 ? ` + **${result.bonus} xu** *(Thưởng mốc ${result.streak} ngày liên tiếp!)*` : "";
     return message.reply(
-      `✅ Điểm danh thành công! Bạn nhận được **+${result.reward} xu**.\n💰 Số dư hiện tại: **${result.balance} xu**.`
+      `✅ Điểm danh thành công! Bạn nhận được **+${result.reward} xu**${bonusText}.\n` +
+      `🔥 Chuỗi điểm danh: **${result.streak} ngày** | 💰 Số dư: **${result.balance} xu**.`
     );
   },
 };

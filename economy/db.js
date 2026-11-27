@@ -5,6 +5,14 @@ const { getDB, connectMongo } = require("../database/mongo");
 const dbPath = path.join(__dirname, "..", "data", "economy.json");
 const DEFAULT_BALANCE = 500;
 
+const SHOP_ITEMS = [
+  { id: "tanthu", name: "🌱 Tân Thủ", price: 300 },
+  { id: "daigia", name: "💎 Đại Gia", price: 2000 },
+  { id: "chienthan", name: "⚔️ Chiến Thần", price: 3500 },
+  { id: "trumbaucua", name: "🎲 Trùm Bầu Cua", price: 5000 },
+  { id: "huyenthoai", name: "👑 Huyền Thoại", price: 10000 },
+];
+
 function loadLocalDB() {
   if (!fs.existsSync(dbPath)) {
     fs.mkdirSync(path.dirname(dbPath), { recursive: true });
@@ -25,11 +33,15 @@ function ensureLocalUser(db, userId) {
     db[userId] = {
       balance: DEFAULT_BALANCE,
       lastDaily: null,
+      streak: 0,
+      titles: [],
+      activeTitle: null,
     };
   }
-  if (typeof db[userId].balance !== "number") {
-    db[userId].balance = DEFAULT_BALANCE;
-  }
+  if (typeof db[userId].balance !== "number") db[userId].balance = DEFAULT_BALANCE;
+  if (typeof db[userId].streak !== "number") db[userId].streak = 0;
+  if (!Array.isArray(db[userId].titles)) db[userId].titles = [];
+  if (db[userId].activeTitle === undefined) db[userId].activeTitle = null;
   return db[userId];
 }
 
@@ -44,27 +56,43 @@ async function getUsersCollection() {
 async function ensureMongoUser(col, userId) {
   await col.updateOne(
     { _id: userId },
-    { $setOnInsert: { balance: DEFAULT_BALANCE, lastDaily: null } },
+    {
+      $setOnInsert: {
+        balance: DEFAULT_BALANCE,
+        lastDaily: null,
+        streak: 0,
+        titles: [],
+        activeTitle: null,
+      },
+    },
     { upsert: true }
   );
 }
 
-async function getBalance(userId) {
+async function getUserProfile(userId) {
   const col = await getUsersCollection();
   if (col) {
-    const doc = await col.findOneAndUpdate(
-      { _id: userId },
-      { $setOnInsert: { balance: DEFAULT_BALANCE, lastDaily: null } },
-      { upsert: true, returnDocument: "after" }
-    );
-    return doc.balance;
+    await ensureMongoUser(col, userId);
+    const doc = await col.findOne({ _id: userId });
+    return {
+      balance: doc.balance ?? DEFAULT_BALANCE,
+      lastDaily: doc.lastDaily ?? null,
+      streak: doc.streak ?? 0,
+      titles: Array.isArray(doc.titles) ? doc.titles : [],
+      activeTitle: doc.activeTitle ?? null,
+    };
   }
 
   const db = loadLocalDB();
   const existed = Boolean(db[userId]);
   const user = ensureLocalUser(db, userId);
   if (!existed) saveLocalDB(db);
-  return user.balance;
+  return { ...user };
+}
+
+async function getBalance(userId) {
+  const profile = await getUserProfile(userId);
+  return profile.balance;
 }
 
 async function addBalance(userId, amount) {
@@ -90,46 +118,149 @@ async function addBalance(userId, amount) {
   return user.balance;
 }
 
-function getTodayVN() {
-  const now = new Date(Date.now() + 7 * 60 * 60 * 1000);
+function getDateVN(offsetDays = 0) {
+  const now = new Date(Date.now() + 7 * 60 * 60 * 1000 + offsetDays * 86400000);
   return now.toISOString().split("T")[0];
 }
 
 async function claimDaily(userId, reward = 500) {
-  const today = getTodayVN();
+  const today = getDateVN(0);
+  const yesterday = getDateVN(-1);
   const col = await getUsersCollection();
 
   if (col) {
     await ensureMongoUser(col, userId);
+    const current = await col.findOne({ _id: userId });
+    if (current.lastDaily === today) {
+      return { ok: false, balance: current.balance, streak: current.streak || 0 };
+    }
+
+    const nextStreak = current.lastDaily === yesterday ? (current.streak || 0) + 1 : 1;
+    const bonus = nextStreak % 7 === 0 ? 300 : 0;
+    const totalReward = reward + bonus;
+
     const updated = await col.findOneAndUpdate(
       { _id: userId, lastDaily: { $ne: today } },
-      { $set: { lastDaily: today }, $inc: { balance: reward } },
+      { $set: { lastDaily: today, streak: nextStreak }, $inc: { balance: totalReward } },
       { returnDocument: "after" }
     );
 
     if (updated) {
-      return { ok: true, balance: updated.balance, reward };
+      return {
+        ok: true,
+        balance: updated.balance,
+        reward,
+        bonus,
+        streak: nextStreak,
+      };
     }
 
-    const current = await col.findOne({ _id: userId });
-    return { ok: false, balance: current?.balance ?? DEFAULT_BALANCE };
+    const refreshed = await col.findOne({ _id: userId });
+    return { ok: false, balance: refreshed?.balance ?? DEFAULT_BALANCE, streak: refreshed?.streak || 0 };
   }
 
   const db = loadLocalDB();
   const user = ensureLocalUser(db, userId);
   if (user.lastDaily === today) {
-    return { ok: false, balance: user.balance };
+    return { ok: false, balance: user.balance, streak: user.streak };
   }
 
+  const nextStreak = user.lastDaily === yesterday ? user.streak + 1 : 1;
+  const bonus = nextStreak % 7 === 0 ? 300 : 0;
   user.lastDaily = today;
-  user.balance += reward;
+  user.streak = nextStreak;
+  user.balance += reward + bonus;
   saveLocalDB(db);
-  return { ok: true, balance: user.balance, reward };
+  return {
+    ok: true,
+    balance: user.balance,
+    reward,
+    bonus,
+    streak: nextStreak,
+  };
+}
+
+async function getTopBalances(limit = 10) {
+  const col = await getUsersCollection();
+  if (col) {
+    const docs = await col
+      .find({})
+      .sort({ balance: -1 })
+      .limit(limit)
+      .toArray();
+    return docs.map((d) => ({
+      userId: d._id,
+      balance: d.balance ?? DEFAULT_BALANCE,
+      activeTitle: d.activeTitle ?? null,
+    }));
+  }
+
+  const db = loadLocalDB();
+  return Object.entries(db)
+    .map(([userId, data]) => ({
+      userId,
+      balance: data.balance ?? DEFAULT_BALANCE,
+      activeTitle: data.activeTitle ?? null,
+    }))
+    .sort((a, b) => b.balance - a.balance)
+    .slice(0, limit);
+}
+
+async function buyShopTitle(userId, itemId) {
+  const item = SHOP_ITEMS.find((i) => i.id === itemId);
+  if (!item) return { ok: false, reason: "NOT_FOUND" };
+
+  const col = await getUsersCollection();
+  if (col) {
+    await ensureMongoUser(col, userId);
+    const current = await col.findOne({ _id: userId });
+    const owned = Array.isArray(current.titles) ? current.titles : [];
+    if (owned.includes(item.name)) {
+      await col.updateOne({ _id: userId }, { $set: { activeTitle: item.name } });
+      return { ok: true, equippedOnly: true, item, balance: current.balance };
+    }
+    if (current.balance < item.price) {
+      return { ok: false, reason: "NO_MONEY", balance: current.balance, item };
+    }
+    const updated = await col.findOneAndUpdate(
+      { _id: userId, balance: { $gte: item.price } },
+      {
+        $inc: { balance: -item.price },
+        $addToSet: { titles: item.name },
+        $set: { activeTitle: item.name },
+      },
+      { returnDocument: "after" }
+    );
+    if (!updated) {
+      return { ok: false, reason: "NO_MONEY", balance: current.balance, item };
+    }
+    return { ok: true, equippedOnly: false, item, balance: updated.balance };
+  }
+
+  const db = loadLocalDB();
+  const user = ensureLocalUser(db, userId);
+  if (user.titles.includes(item.name)) {
+    user.activeTitle = item.name;
+    saveLocalDB(db);
+    return { ok: true, equippedOnly: true, item, balance: user.balance };
+  }
+  if (user.balance < item.price) {
+    return { ok: false, reason: "NO_MONEY", balance: user.balance, item };
+  }
+  user.balance -= item.price;
+  user.titles.push(item.name);
+  user.activeTitle = item.name;
+  saveLocalDB(db);
+  return { ok: true, equippedOnly: false, item, balance: user.balance };
 }
 
 module.exports = {
   DEFAULT_BALANCE,
+  SHOP_ITEMS,
+  getUserProfile,
   getBalance,
   addBalance,
   claimDaily,
+  getTopBalances,
+  buyShopTitle,
 };
