@@ -24,3 +24,4 @@ module.exports = {
     setTimeout(() => notice.delete().catch(() => {}), 4000);
   },
 };
+

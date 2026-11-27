@@ -20,3 +20,4 @@ module.exports = async (client, member) => {
 
   await channel.send({ embeds: [embed] }).catch(() => {});
 };
+

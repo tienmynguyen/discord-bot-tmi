@@ -65,3 +65,4 @@ module.exports = {
   setWelcomeChannel,
   getWelcomeChannel,
 };
+

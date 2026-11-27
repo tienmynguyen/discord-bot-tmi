@@ -22,6 +22,8 @@ module.exports = {
                 {
                     name: "🎮 Mini-games nhiều người (Chat)",
                     value:
+                        "`midnd [help|create|start]` - Phiêu lưu D&D với Kimi AI (lưu MongoDB)\n" +
+                        "`miroll [1d20|2d6+3]` - Tung xúc xắc D&D\n" +
                         "`mibaucua [stop]` - Bầu Cua tự động 24/7 mỗi 1 phút (**100 xu**/lượt)\n" +
                         "`mixidach [cược]` - Sòng Xì Dách nhiều người (nút bấm)\n" +
                         "`mixo @user [cược]` - Cờ Caro 3x3 vô hạn thời gian\n" +

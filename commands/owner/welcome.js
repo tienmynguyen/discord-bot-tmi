@@ -21,3 +21,4 @@ module.exports = {
     return message.reply(`👋 Đã bật chào mừng thành viên mới tại ${channel}! (Dùng \`miwelcome off\` để tắt)`);
   },
 };
+
