@@ -1,37 +1,104 @@
-const { EmbedBuilder } = require("discord.js");
+const {
+  EmbedBuilder,
+  AttachmentBuilder,
+  ActionRowBuilder,
+  ButtonBuilder,
+  ButtonStyle,
+} = require("discord.js");
 const { isConfigured, generateImage } = require("../../ai/provider");
 
+const COOLDOWN_MS = 15000;
+const cooldowns = new Map();
+
+function buildRegenRow(disabled = false) {
+  return new ActionRowBuilder().addComponents(
+    new ButtonBuilder()
+      .setCustomId("draw_regen")
+      .setLabel("Vẽ lại")
+      .setEmoji("🔄")
+      .setStyle(ButtonStyle.Secondary)
+      .setDisabled(disabled)
+  );
+}
+
+async function renderImagePayload(prompt, authorName) {
+  const result = await generateImage(prompt);
+  const embed = new EmbedBuilder()
+    .setColor("Blue")
+    .setTitle(`🎨 ${prompt.slice(0, 200)}`)
+    .setFooter({ text: `Gemini 3.1 Flash Image • Yêu cầu bởi ${authorName}` })
+    .setTimestamp();
+
+  const files = [];
+  if (result.buffer) {
+    const filename = result.filename || "draw.png";
+    files.push(new AttachmentBuilder(result.buffer, { name: filename }));
+    embed.setImage(`attachment://${filename}`);
+  } else if (result.url) {
+    embed.setImage(result.url);
+  }
+
+  return { embeds: [embed], files };
+}
+
 module.exports = {
-    name: "draw",
-    category: "fun",
-    run: async (client, message, args) => {
-        if (!isConfigured()) {
-            return message.reply("🛠️ Tính năng vẽ AI (`midraw`) đang tạm bảo trì để chuyển sang mô hình mới.");
+  name: "draw",
+  category: "fun",
+  aliases: ["ve"],
+  run: async (client, message, args) => {
+    if (!isConfigured()) {
+      return message.reply("❌ Chưa cấu hình `API_KEY` trong `.env`.");
+    }
+
+    const prompt = args.join(" ").trim();
+    if (!prompt) {
+      return message.reply("❗ Hãy nhập mô tả bức ảnh bạn muốn vẽ. VD: `midraw con mèo mặc giáp`");
+    }
+
+    const now = Date.now();
+    const lastUsed = cooldowns.get(message.author.id) || 0;
+    if (now - lastUsed < COOLDOWN_MS) {
+      const waitSec = Math.ceil((COOLDOWN_MS - (now - lastUsed)) / 1000);
+      return message.reply(`⏳ Vui lòng đợi **${waitSec}s** trước khi vẽ tiếp.`);
+    }
+    cooldowns.set(message.author.id, now);
+
+    try {
+      await message.channel.sendTyping();
+      const authorName = message.member?.displayName || message.author.username;
+      const payload = await renderImagePayload(prompt, authorName);
+
+      const sent = await message.reply({
+        ...payload,
+        components: [buildRegenRow(false)],
+      });
+
+      const collector = sent.createMessageComponentCollector({ time: 120000 });
+
+      collector.on("collect", async (interaction) => {
+        if (interaction.user.id !== message.author.id) {
+          return interaction.reply({
+            content: "❌ Chỉ người gọi lệnh mới có thể bấm Vẽ lại!",
+            ephemeral: true,
+          });
         }
 
-        const prompt = args.join(" ").trim();
-        if (!prompt) {
-            return message.reply("❗ Hãy nhập mô tả bức ảnh bạn muốn vẽ.");
-        }
-
+        await interaction.deferUpdate();
         try {
-            await message.channel.sendTyping();
-            const imageUrl = await generateImage(prompt);
-
-            if (!imageUrl) {
-                return message.reply("❌ Không nhận được ảnh từ AI.");
-            }
-
-            const embed = new EmbedBuilder()
-                .setColor("Blue")
-                .setTitle(`Tuyệt tác về: ${prompt.slice(0, 200)}`)
-                .setImage(imageUrl)
-                .setFooter({ text: "100 điểm" });
-
-            await message.channel.send({ embeds: [embed] });
-        } catch (error) {
-            console.error("❌ Lỗi AI Draw:", error);
-            await message.reply("❌ Có lỗi xảy ra khi tạo ảnh.");
+          const newPayload = await renderImagePayload(prompt, authorName);
+          await sent.edit({ ...newPayload, components: [buildRegenRow(false)] });
+        } catch (err) {
+          console.error("❌ Lỗi vẽ lại:", err);
+          await interaction.followUp({ content: "❌ Không thể vẽ lại lúc này.", ephemeral: true });
         }
-    },
+      });
+
+      collector.on("end", () => {
+        sent.edit({ components: [buildRegenRow(true)] }).catch(() => {});
+      });
+    } catch (error) {
+      console.error("❌ Lỗi AI Draw:", error);
+      await message.reply("❌ Có lỗi xảy ra khi tạo ảnh. Vui lòng thử lại sau.");
+    }
+  },
 };

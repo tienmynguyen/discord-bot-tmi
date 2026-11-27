@@ -39,7 +39,7 @@ module.exports = {
                         "`misadboi` - Gửi ảnh meme sadboi\n" +
                         "`mixungtoi <tội lỗi>` - Xưng tội với Cha sứ giả troll (Kimi K3.1 Pro)\n" +
                         "`mipt <câu hỏi>` - Chat với AI (Kimi K3.1 Pro)\n" +
-                        "`midraw <mô tả>` - Tạo ảnh AI *(đang bảo trì)*",
+                        "`midraw <mô tả>` - Vẽ ảnh AI (Gemini 3.1 Flash Image)",
                 },
                 {
                     name: "🔊 Âm thanh (Voice)",
