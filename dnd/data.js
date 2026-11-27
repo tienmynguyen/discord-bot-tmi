@@ -110,10 +110,10 @@ const ITEMS = {
 };
 
 const CAMPAIGN_PRESETS = [
-  "Hầm Ngục Hỏa Long — Ngôi làng bị rồng đỏ uy hiếp, kho báu cổ nằm sâu dưới lòng núi.",
-  "Rừng Nguyền Rủa — Màn sương đen nuốt chửng lữ khách, lời nguyền từ ngôi đền bị lãng quên.",
-  "Thành Phố Hơi Nước — Những cỗ máy nổi loạn và âm mưu lật đổ hội đồng giả kim.",
-  "Đảo Hải Tặc Bóng Ma — Con tàu ma xuất hiện mỗi đêm trăng tròn cùng bản đồ kho báu.",
+  "Hầm Ngục Hỏa Long — Con rồng đỏ bị táo bón lâu năm đang gầm rú đòi kho báu, dân làng thuê bạn vào thông hầm.",
+  "Rừng Nguyền Rủa — Màn sương đen bốc mùi mắm tôm, nơi lũ Goblin đa cấp dụ lữ khách ký hợp đồng bán thận.",
+  "Thành Phố Hơi Nước — Hội đồng giả kim chế nhầm thuốc xổ thành vũ khí hủy diệt, cả thành phố náo loạn.",
+  "Đảo Hải Tặc Bóng Ma — Thuyền trưởng ma bị vợ đuổi ra khỏi nhà, đang tìm đồng đội đi nhậu và cướp kho báu.",
 ];
 
 module.exports = {
@@ -122,3 +122,4 @@ module.exports = {
   ITEMS,
   CAMPAIGN_PRESETS,
 };
+
