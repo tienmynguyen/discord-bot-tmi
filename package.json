@@ -1,4 +1,10 @@
 {
+    "name": "discord-bot-tmi",
+    "version": "2.0.0",
+    "main": "index.js",
+    "scripts": {
+        "start": "node index.js"
+    },
     "dependencies": {
         "@discordjs/voice": "^0.11.0",
         "chess.js": "^1.4.0",
@@ -10,9 +16,7 @@
         "google-tts-api": "^2.0.2",
         "libsodium-wrappers": "^0.7.11",
         "mongodb": "^7.9.1",
-        "openai": "^3.3.0",
         "opusscript": "^0.0.8",
-        "yt-search": "^2.10.4",
-        "ytdl": "^1.4.1"
+        "yt-search": "^2.10.4"
     }
 }

@@ -1,3 +1,4 @@
+const path = require("path");
 const {
     Client,
     GatewayIntentBits,
@@ -5,7 +6,7 @@ const {
     Collection,
 } = require("discord.js");
 
-require("dotenv").config();
+require("dotenv").config({ path: path.join(__dirname, ".env") });
 
 const client = new Client({
     intents: [

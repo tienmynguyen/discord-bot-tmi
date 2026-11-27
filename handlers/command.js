@@ -1,13 +1,16 @@
 const { readdirSync } = require("fs");
+const path = require("path");
 
 module.exports = (client) => {
   let count = 0;
-  readdirSync("./commands").forEach((dir) => {
-    const commands = readdirSync(`./commands/${dir}/`).filter((file) =>
+  const commandsRoot = path.join(__dirname, "..", "commands");
+  readdirSync(commandsRoot).forEach((dir) => {
+    const dirPath = path.join(commandsRoot, dir);
+    const commands = readdirSync(dirPath).filter((file) =>
       file.endsWith(".js")
     );
     for (const file of commands) {
-      const pull = require(`../commands/${dir}/${file}`);
+      const pull = require(path.join(dirPath, file));
       if (pull.name) {
         count++;
         client.commands.set(pull.name, pull);
