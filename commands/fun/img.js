@@ -1,20 +1,25 @@
-const { EmbedBuilder } = require("discord.js");
-const { Configuration, OpenAIApi } = require("openai");
+const path = require("path");
+const { EmbedBuilder, AttachmentBuilder } = require("discord.js");
 
 module.exports = {
-    name: "img sadboi",
+    name: "sadboi",
     category: "fun",
-    run: async(client, message, args) => {
+    aliases: ["img"],
+    run: async (client, message, args) => {
         try {
-            var avatarURL = "./an-removebg-preview.png";
+            const filePath = path.join(__dirname, "an-removebg-preview.png");
+            const attachment = new AttachmentBuilder(filePath, { name: "sadboi.png" });
+
             const embed = new EmbedBuilder()
-                .setImage(avatarURL)
-                .setTitle(`Hình ảnh hiển thị cho sadboi`)
+                .setColor("#2b2d31")
+                .setImage("attachment://sadboi.png")
+                .setTitle("Hình ảnh hiển thị cho sadboi")
                 .setDescription("sad boi dưới cơn mưa tháng 8");
 
-            message.channel.send({ embeds: [embed] });
+            await message.channel.send({ embeds: [embed], files: [attachment] });
         } catch (e) {
-            message.channel.send("bot đã nhấn nút tự huỷ");
+            console.error("Img error:", e);
+            await message.channel.send("bot đã nhấn nút tự huỷ");
         }
     },
 };

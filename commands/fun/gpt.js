@@ -1,64 +1,59 @@
-const { Configuration, OpenAIApi } = require("openai");
-
-const configuration = new Configuration({
-    apiKey: process.env.API_KEY,
-});
-
-const openai = new OpenAIApi(configuration);
+const { isConfigured, generateChat } = require("../../ai/provider");
 
 module.exports = {
     name: "pt",
     category: "fun",
-    run: async(client, message, args) => {
-        let conversationLog = [
+    aliases: ["gpt", "ai"],
+    run: async (client, message, args) => {
+        if (!isConfigured()) {
+            return message.reply("🛠️ Tính năng AI chat (`mipt`) đang tạm bảo trì để chuyển sang mô hình mới.");
+        }
+
+        const prompt = args.join(" ").trim();
+        if (!prompt) {
+            return message.reply("❗ Hãy nhập câu hỏi hoặc nội dung để trò chuyện.");
+        }
+
+        const conversationLog = [
             { role: "system", content: "You are a friendly chatbot." },
         ];
 
         try {
             await message.channel.sendTyping();
-            let prevMessages = await message.channel.messages.fetch({ limit: 15 });
+            const prevMessages = await message.channel.messages.fetch({ limit: 15 });
             prevMessages.reverse();
 
             prevMessages.forEach((msg) => {
-                try {
-                    const cleanedContent = msg.content.replace("mipt", "");
+                const cleanedContent = msg.content.replace(/^mi(pt|gpt|ai)\b/i, "").trim();
+                if (!cleanedContent || msg.content.startsWith("!")) return;
+                if (msg.author.id !== client.user.id && msg.author.bot) return;
 
-                    if (msg.content.startsWith("!")) return;
-                    if (msg.author.id !== client.user.id && msg.author.bot) return;
-
-                    if (msg.author.id === client.user.id) {
-                        conversationLog.push({
-                            role: "assistant",
-                            content: cleanedContent,
-                            name: msg.author.username.replace(/\s+/g, "_").replace(/[^\w\s]/gi, ""),
-                        });
-                    }
-
-                    if (msg.author.id === message.author.id) {
-                        conversationLog.push({
-                            role: "user",
-                            content: cleanedContent,
-                            name: message.author.username.replace(/\s+/g, "_").replace(/[^\w\s]/gi, ""),
-                        });
-                    }
-                } catch (innerError) {
-                    console.error(`Lỗi khi xử lý message: ${innerError}`);
+                if (msg.author.id === client.user.id) {
+                    conversationLog.push({
+                        role: "assistant",
+                        content: cleanedContent,
+                    });
+                } else if (msg.author.id === message.author.id) {
+                    conversationLog.push({
+                        role: "user",
+                        content: cleanedContent,
+                    });
                 }
             });
 
-            const result = await openai.createChatCompletion({
-                model: "gpt-3.5-turbo",
-                messages: conversationLog,
-            });
-
-            if (!result || !result.data || !result.data.choices || !result.data.choices[0]) {
-                return message.reply("❌ Không nhận được phản hồi từ OpenAI.");
+            const replyText = await generateChat(conversationLog);
+            if (!replyText) {
+                return message.reply("❌ Không nhận được phản hồi từ AI.");
             }
 
-            message.reply(result.data.choices[0].message.content);
+            if (replyText.length > 1950) {
+                return message.reply(replyText.slice(0, 1950) + "\n...");
+            }
+
+            return message.reply(replyText);
         } catch (error) {
-            console.error(`❌ Lỗi tổng thể: ${error}`);
-            message.reply("❌ Có lỗi xảy ra khi xử lý yêu cầu. Vui lòng thử lại sau.");
+            console.error("❌ Lỗi AI Chat:", error);
+            return message.reply("❌ Có lỗi xảy ra khi xử lý yêu cầu. Vui lòng thử lại sau.");
         }
     },
 };

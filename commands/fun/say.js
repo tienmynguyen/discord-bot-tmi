@@ -2,16 +2,17 @@ module.exports = {
   name: "say",
   category: "fun",
   run: async (client, message, args) => {
-    if (message.deletable) message.delete();
+    if (message.deletable) {
+      await message.delete().catch(() => {});
+    }
 
     // Kiểm tra xem có mention kênh nào không
     const mentionedChannel = message.mentions.channels.first();
     let targetChannel = message.channel;
     let content = args.join(" ");
 
-    if (mentionedChannel) {
+    if (mentionedChannel && args[0] === `<#${mentionedChannel.id}>`) {
       targetChannel = mentionedChannel;
-      // Xóa phần mention kênh khỏi nội dung
       content = args.slice(1).join(" ");
     }
 

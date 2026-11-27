@@ -1,11 +1,10 @@
 const {
     Client,
     GatewayIntentBits,
-    EmbedBuilder,
+    Partials,
     Collection,
 } = require("discord.js");
 
-const { Configuration, OpenAIApi } = require("openai");
 require("dotenv").config();
 
 const client = new Client({
@@ -16,9 +15,10 @@ const client = new Client({
         GatewayIntentBits.GuildVoiceStates,
         GatewayIntentBits.GuildMessageReactions,
     ],
-    partials: ["MESSAGE", "CHANNEL", "REACTION"],
+    partials: [Partials.Message, Partials.Channel, Partials.Reaction],
 });
 
+client.prefix = "mi";
 client.commands = new Collection();
 client.aliases = new Collection();
 client.categories = new Collection();

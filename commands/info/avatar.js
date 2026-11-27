@@ -11,9 +11,9 @@ module.exports = {
       message.member;
 
     const avatarURL = member.displayAvatarURL({
-      format: "png",
+      extension: "png",
       size: 4096,
-      dynamic: true,
+      forceStatic: false,
     });
     var randomnumber = Math.floor(Math.random() * 10);
     var des = "a";
