@@ -4,7 +4,7 @@ const {
   ButtonStyle,
   EmbedBuilder,
 } = require("discord.js");
-const { getBalance, addBalance } = require("../../economy/db");
+const { getBalance, addBalance, trackStat } = require("../../economy/db");
 
 const ROWS = 4;
 const COLS = 5;
@@ -143,6 +143,7 @@ module.exports = {
         const mult = calcMultiplier(mines, safeOpened);
         const payout = safeOpened > 0 ? Math.floor(bet * mult) : bet;
         const newBal = await addBalance(uid, payout);
+        if (safeOpened > 0) await trackStat(uid, "dominCashouts", 1);
         collector.stop("cashout");
         return interaction.update({
           embeds: [
@@ -163,6 +164,7 @@ module.exports = {
 
       if (mineSet.has(idx)) {
         const curBal = await getBalance(uid);
+        await trackStat(uid, "dominBooms", 1);
         collector.stop("boom");
         return interaction.update({
           embeds: [

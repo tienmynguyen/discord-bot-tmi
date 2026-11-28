@@ -9,7 +9,7 @@ const { Chess } = require("chess.js");
 const puzzles = require("../../games/chessPuzzles.json");
 const { renderChessBoardPNG } = require("../../games/chessRenderer");
 const { analyzeMate } = require("../../games/chessAI");
-const { getUserProfile, addBalance, addCpElo } = require("../../economy/db");
+const { getUserProfile, addBalance, addCpElo, trackStat } = require("../../economy/db");
 
 const activeUsers = new Set();
 
@@ -157,6 +157,7 @@ module.exports = {
         const newBal = await addBalance(uid, bet * 2);
         const eloDelta = getEloDelta(puzzle.mateIn, true);
         const newElo = await addCpElo(uid, eloDelta);
+        await trackStat(uid, "cpWins", 1);
         finish("win");
         return puzzleMsg.edit(
           buildPayload(

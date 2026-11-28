@@ -1,6 +1,7 @@
 const fs = require("fs");
 const path = require("path");
 const { getDB, connectMongo } = require("../database/mongo");
+const { HIDDEN_TITLES } = require("./hiddenTitles");
 
 const dbPath = path.join(__dirname, "..", "data", "economy.json");
 const DEFAULT_BALANCE = 500;
@@ -37,6 +38,7 @@ function ensureLocalUser(db, userId) {
       titles: [],
       activeTitle: null,
       cpElo: 800,
+      stats: {},
     };
   }
   if (typeof db[userId].balance !== "number") db[userId].balance = DEFAULT_BALANCE;
@@ -44,6 +46,7 @@ function ensureLocalUser(db, userId) {
   if (!Array.isArray(db[userId].titles)) db[userId].titles = [];
   if (db[userId].activeTitle === undefined) db[userId].activeTitle = null;
   if (typeof db[userId].cpElo !== "number") db[userId].cpElo = 800;
+  if (!db[userId].stats || typeof db[userId].stats !== "object") db[userId].stats = {};
   return db[userId];
 }
 
@@ -66,6 +69,7 @@ async function ensureMongoUser(col, userId) {
         titles: [],
         activeTitle: null,
         cpElo: 800,
+        stats: {},
       },
     },
     { upsert: true }
@@ -84,6 +88,7 @@ async function getUserProfile(userId) {
       titles: Array.isArray(doc.titles) ? doc.titles : [],
       activeTitle: doc.activeTitle ?? null,
       cpElo: doc.cpElo ?? 800,
+      stats: doc.stats || {},
     };
   }
 
@@ -94,21 +99,88 @@ async function getUserProfile(userId) {
   return { ...user };
 }
 
+async function checkAndUnlockAchievements(userId) {
+  const profile = await getUserProfile(userId);
+  const ownedSet = new Set(profile.titles || []);
+  const unlocked = [];
+
+  for (const h of HIDDEN_TITLES) {
+    if (!ownedSet.has(h.name)) {
+      try {
+        if (h.check(profile)) {
+          ownedSet.add(h.name);
+          profile.titles.push(h.name);
+          unlocked.push(h);
+        }
+      } catch {}
+    }
+  }
+
+  if (unlocked.length === 0) return [];
+
+  const col = await getUsersCollection();
+  if (col) {
+    await col.updateOne(
+      { _id: userId },
+      { $addToSet: { titles: { $each: unlocked.map((u) => u.name) } } }
+    );
+  } else {
+    const db = loadLocalDB();
+    const user = ensureLocalUser(db, userId);
+    for (const u of unlocked) {
+      if (!user.titles.includes(u.name)) user.titles.push(u.name);
+    }
+    saveLocalDB(db);
+  }
+
+  return unlocked;
+}
+
+async function trackStat(userId, key, value = 1, mode = "inc") {
+  const col = await getUsersCollection();
+  if (col) {
+    await ensureMongoUser(col, userId);
+    if (mode === "max") {
+      await col.updateOne({ _id: userId }, { $max: { [`stats.${key}`]: value } });
+    } else if (mode === "set") {
+      await col.updateOne({ _id: userId }, { $set: { [`stats.${key}`]: value } });
+    } else {
+      await col.updateOne({ _id: userId }, { $inc: { [`stats.${key}`]: value } });
+    }
+  } else {
+    const db = loadLocalDB();
+    const user = ensureLocalUser(db, userId);
+    if (mode === "max") {
+      user.stats[key] = Math.max(user.stats[key] || 0, value);
+    } else if (mode === "set") {
+      user.stats[key] = value;
+    } else {
+      user.stats[key] = (user.stats[key] || 0) + value;
+    }
+    saveLocalDB(db);
+  }
+
+  return await checkAndUnlockAchievements(userId);
+}
+
 async function addCpElo(userId, delta) {
   const col = await getUsersCollection();
+  let nextElo;
   if (col) {
     await ensureMongoUser(col, userId);
     const current = await col.findOne({ _id: userId });
     const baseElo = typeof current?.cpElo === "number" ? current.cpElo : 800;
-    const nextElo = Math.max(100, baseElo + delta);
+    nextElo = Math.max(0, baseElo + delta);
     await col.updateOne({ _id: userId }, { $set: { cpElo: nextElo } });
-    return nextElo;
+  } else {
+    const db = loadLocalDB();
+    const user = ensureLocalUser(db, userId);
+    nextElo = Math.max(0, (user.cpElo ?? 800) + delta);
+    user.cpElo = nextElo;
+    saveLocalDB(db);
   }
-  const db = loadLocalDB();
-  const user = ensureLocalUser(db, userId);
-  user.cpElo = Math.max(100, (user.cpElo ?? 800) + delta);
-  saveLocalDB(db);
-  return user.cpElo;
+  await checkAndUnlockAchievements(userId);
+  return nextElo;
 }
 
 async function getBalance(userId) {
@@ -118,6 +190,7 @@ async function getBalance(userId) {
 
 async function addBalance(userId, amount) {
   const col = await getUsersCollection();
+  let newBal;
   if (col) {
     await ensureMongoUser(col, userId);
     const updated = await col.findOneAndUpdate(
@@ -127,16 +200,19 @@ async function addBalance(userId, amount) {
     );
     if (updated.balance < 0) {
       await col.updateOne({ _id: userId }, { $set: { balance: 0 } });
-      return 0;
+      newBal = 0;
+    } else {
+      newBal = updated.balance;
     }
-    return updated.balance;
+  } else {
+    const db = loadLocalDB();
+    const user = ensureLocalUser(db, userId);
+    user.balance = Math.max(0, user.balance + amount);
+    saveLocalDB(db);
+    newBal = user.balance;
   }
-
-  const db = loadLocalDB();
-  const user = ensureLocalUser(db, userId);
-  user.balance = Math.max(0, user.balance + amount);
-  saveLocalDB(db);
-  return user.balance;
+  await checkAndUnlockAchievements(userId);
+  return newBal;
 }
 
 function getDateVN(offsetDays = 0) {
@@ -167,6 +243,7 @@ async function claimDaily(userId, reward = 500) {
     );
 
     if (updated) {
+      await checkAndUnlockAchievements(userId);
       return {
         ok: true,
         balance: updated.balance,
@@ -275,14 +352,36 @@ async function buyShopTitle(userId, itemId) {
   return { ok: true, equippedOnly: false, item, balance: user.balance };
 }
 
+async function equipTitle(userId, titleName) {
+  const col = await getUsersCollection();
+  if (col) {
+    await ensureMongoUser(col, userId);
+    const current = await col.findOne({ _id: userId });
+    const owned = Array.isArray(current.titles) ? current.titles : [];
+    if (!owned.includes(titleName)) return false;
+    await col.updateOne({ _id: userId }, { $set: { activeTitle: titleName } });
+    return true;
+  }
+  const db = loadLocalDB();
+  const user = ensureLocalUser(db, userId);
+  if (!user.titles.includes(titleName)) return false;
+  user.activeTitle = titleName;
+  saveLocalDB(db);
+  return true;
+}
+
 module.exports = {
   DEFAULT_BALANCE,
   SHOP_ITEMS,
+  HIDDEN_TITLES,
   getUserProfile,
   getBalance,
   addBalance,
   claimDaily,
   getTopBalances,
   buyShopTitle,
+  equipTitle,
   addCpElo,
+  trackStat,
+  checkAndUnlockAchievements,
 };

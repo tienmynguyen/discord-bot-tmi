@@ -4,7 +4,13 @@ const {
   ButtonBuilder,
   ButtonStyle,
 } = require("discord.js");
-const { SHOP_ITEMS, getUserProfile, buyShopTitle } = require("../../economy/db");
+const {
+  SHOP_ITEMS,
+  HIDDEN_TITLES,
+  getUserProfile,
+  buyShopTitle,
+  trackStat,
+} = require("../../economy/db");
 
 module.exports = {
   name: "shop",
@@ -28,10 +34,12 @@ module.exports = {
       .setColor("#ff9900")
       .setTitle("🛒 CỬA HÀNG DANH HIỆU")
       .setDescription(
-        `Số dư của bạn: **${profile.balance} xu**\nDanh hiệu đang đeo: **${profile.activeTitle || "Chưa có"}**\n\n` +
-        lines.join("\n")
+        `Số dư của bạn: **${profile.balance} xu**\n` +
+        `Danh hiệu đang đeo: **${profile.activeTitle || "Chưa có"}** *(Đã mở: ${profile.titles.length}/${SHOP_ITEMS.length + HIDDEN_TITLES.length})*\n\n` +
+        lines.join("\n") +
+        `\n\n🔒 *Ngoài 5 danh hiệu ở đây, còn có **100 Danh Hiệu Ẩn** chỉ mở khóa khi bạn đạt thành tựu bí mật trong các trò chơi (VD: 1000 Elo, 0 Elo, 5000 xu, thắng Stockfish...)*`
       )
-      .setFooter({ text: "Bấm nút bên dưới để mua hoặc trang bị danh hiệu (hiện trong miinfo)" });
+      .setFooter({ text: "Dùng /danhhieu để xem & đeo toàn bộ danh hiệu đã mở khóa" });
 
     const row = new ActionRowBuilder().addComponents(
       SHOP_ITEMS.map((item) =>
@@ -53,7 +61,7 @@ module.exports = {
     const collector = msg.createMessageComponentCollector({ time: 60000 });
     collector.on("collect", async (interaction) => {
       if (interaction.user.id !== message.author.id) {
-        return interaction.reply({ content: "❌ Hãy gõ `mishop` riêng để mua sắm!", ephemeral: true });
+        return interaction.reply({ content: "❌ Hãy gõ `/shop` riêng để mua sắm!", ephemeral: true });
       }
 
       const itemId = interaction.customId.replace("shop_", "");
@@ -69,6 +77,10 @@ module.exports = {
         return interaction.reply({ content: "❌ Vật phẩm không tồn tại.", ephemeral: true });
       }
 
+      if (!res.equippedOnly) {
+        await trackStat(interaction.user.id, "shopBought", 1);
+      }
+
       const notice = res.equippedOnly
         ? `✅ Đã trang bị danh hiệu **${res.item.name}**!`
         : `🎉 Mua và trang bị thành công **${res.item.name}** (-${res.item.price} xu)! Số dư còn: **${res.balance} xu**.`;
@@ -77,11 +89,10 @@ module.exports = {
     });
 
     collector.on("end", () => {
-      const disabledRow = new ActionRowBuilder().addComponents(
+      const disabled = new ActionRowBuilder().addComponents(
         row.components.map((b) => ButtonBuilder.from(b).setDisabled(true))
       );
-      msg.edit({ components: [disabledRow] }).catch(() => {});
+      msg.edit({ components: [disabled] }).catch(() => {});
     });
   },
 };
-

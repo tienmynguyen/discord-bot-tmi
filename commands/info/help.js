@@ -18,7 +18,8 @@ const CATEGORIES = {
       { name: "mixu", usage: "mixu [@user]", aliases: "mibal, mibalance", info: "Xem số dư xu hiện tại (mặc định **500 xu**)." },
       { name: "mitop", usage: "mitop", aliases: "milb, mirich", info: "Bảng xếp hạng Top 10 đại gia xu." },
       { name: "migive", usage: "migive @user <xu>", aliases: "mitransfer", info: "Chuyển xu cho thành viên khác." },
-      { name: "mishop", usage: "mishop", aliases: "micuahang", info: "Mua & trang bị danh hiệu (hiển thị trong `miinfo`)." },
+      { name: "mishop", usage: "mishop", aliases: "micuahang", info: "Mua danh hiệu cơ bản bằng xu." },
+      { name: "midanhhieu", usage: "midanhhieu", aliases: "mititles, mititle", info: "Xem 100 danh hiệu ẩn thành tựu & chọn danh hiệu để đeo." },
     ],
   },
   chess: {
@@ -56,6 +57,8 @@ const CATEGORIES = {
       { name: "minongtrai", usage: "minongtrai", aliases: "mifarm, mint", info: "Trồng cây theo giờ thực & mở rộng đất." },
       { name: "mitrom", usage: "mitrom @user", aliases: "misteal", info: "Hái trộm cây đã chín của bạn bè." },
       { name: "micau", usage: "micau", aliases: "mifish, micauca", info: "Câu cá kiếm xu & nâng cấp cần câu." },
+      { name: "miwordle", usage: "miwordle", aliases: "miwd", info: "Đoán từ tiếng Anh 5 chữ cái trong 6 lượt (+80 xu)." },
+      { name: "mitft", usage: "mitft <solo|pvp|rank|top|help>", aliases: "midtcl", info: "Đấu Trường Chân Lý Auto-Battler 2D (Solo 7 AI / PvP 2-8 người) & Leo Rank." },
     ],
   },
   ai: {

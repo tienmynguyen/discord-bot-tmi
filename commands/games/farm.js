@@ -5,7 +5,7 @@ const {
   EmbedBuilder,
 } = require("discord.js");
 const { SEEDS, getLifeProfile, saveLifeProfile } = require("../../games/lifeStore");
-const { getBalance, addBalance } = require("../../economy/db");
+const { getBalance, addBalance, trackStat } = require("../../economy/db");
 
 const MAX_PLOTS = 12;
 
@@ -114,6 +114,7 @@ module.exports = {
 
         await saveLifeProfile(prof);
         const newBal = await addBalance(uid, earned);
+        await trackStat(uid, "farmHarvests", harvested);
         const upd = await makeEmbed(`✅ Đã thu hoạch **${harvested}** ô, bán được **+${earned} xu** (Số dư: **${newBal} xu**)!`);
         return interaction.update({ embeds: [upd.embed], components: buildFarmRows(upd.prof.plots, false) });
       }

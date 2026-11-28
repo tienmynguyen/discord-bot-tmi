@@ -1,4 +1,4 @@
-const { getBalance, addBalance } = require("../../economy/db");
+const { getBalance, addBalance, trackStat } = require("../../economy/db");
 
 module.exports = {
   name: "give",
@@ -22,6 +22,7 @@ module.exports = {
 
     const newSenderBal = await addBalance(message.author.id, -amount);
     const newReceiverBal = await addBalance(target.id, amount);
+    await trackStat(message.author.id, "giveCount", 1);
 
     return message.reply(
       `💸 <@${message.author.id}> đã chuyển **${amount} xu** cho <@${target.id}>!\n` +

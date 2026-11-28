@@ -1,5 +1,6 @@
 const { EmbedBuilder } = require("discord.js");
 const { isConfigured, generateChat } = require("../../ai/provider");
+const { trackStat } = require("../../economy/db");
 
 const PRIEST_SYSTEM_PROMPT = `Bạn là một "Cha sứ giả" (linh mục giả mạo, lầy lội, hài hước và hơi troll) đang ngồi trong tòa giải tội trên Discord.
 Nhiệm vụ của bạn:
@@ -59,6 +60,7 @@ module.exports = {
         .setTimestamp();
 
       await message.reply({ embeds: [embed] });
+      await trackStat(message.author.id, "xungtoiCount", 1);
     } catch (error) {
       console.error("❌ Lỗi mixungtoi:", error);
       await message.reply("❌ Cha sứ bị mất sóng giữa chừng rồi, con thử xưng tội lại sau nhé!");

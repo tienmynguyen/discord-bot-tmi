@@ -5,7 +5,7 @@ const {
   EmbedBuilder,
 } = require("discord.js");
 const { RODS, FISH_TIERS, getLifeProfile, saveLifeProfile } = require("../../games/lifeStore");
-const { getBalance, addBalance } = require("../../economy/db");
+const { getBalance, addBalance, trackStat } = require("../../economy/db");
 
 const COOLDOWN_MS = 20000;
 const cooldowns = new Map();
@@ -67,6 +67,9 @@ module.exports = {
     }
 
     await saveLifeProfile(prof);
+    await trackStat(uid, "fishCaught", 1);
+    if (caught.rarity.includes("Huyền Thoại")) await trackStat(uid, "legendaryFish", 1);
+    if (caught.rarity.includes("Rác")) await trackStat(uid, "trashFish", 1);
 
     const buildEmbed = async (note = "") => {
       const p = await getLifeProfile(uid);

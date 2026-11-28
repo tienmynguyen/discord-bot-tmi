@@ -1,5 +1,5 @@
 const { SEEDS, getLifeProfile, saveLifeProfile } = require("../../games/lifeStore");
-const { getBalance, addBalance } = require("../../economy/db");
+const { getBalance, addBalance, trackStat } = require("../../economy/db");
 
 const COOLDOWN_MS = 3 * 60 * 1000; // 3 phút
 const cooldowns = new Map();
@@ -41,6 +41,7 @@ module.exports = {
       targetProf.plots[ripeIdx] = null;
       await saveLifeProfile(targetProf);
       const newBal = await addBalance(uid, gain);
+      await trackStat(uid, "steals", 1);
 
       return message.reply(
         `🥷 Trót lọt! Bạn đã hái trộm **${seed?.name || "nông sản"}** của <@${target.id}> và bán được **+${gain} xu** (Số dư: **${newBal} xu**)!`

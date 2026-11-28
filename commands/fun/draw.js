@@ -6,7 +6,7 @@ const {
   ButtonStyle,
 } = require("discord.js");
 const { isConfigured, generateImage } = require("../../ai/provider");
-const { getBalance, addBalance } = require("../../economy/db");
+const { getBalance, addBalance, trackStat } = require("../../economy/db");
 
 const COOLDOWN_MS = 15000;
 const DRAW_COST = 30;
@@ -71,6 +71,7 @@ module.exports = {
 
     cooldowns.set(message.author.id, now);
     await addBalance(message.author.id, -DRAW_COST);
+    await trackStat(message.author.id, "drawCount", 1);
 
     try {
       await message.channel.sendTyping();

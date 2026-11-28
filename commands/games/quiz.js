@@ -5,7 +5,7 @@ const {
   EmbedBuilder,
 } = require("discord.js");
 const { isConfigured, generateChat } = require("../../ai/provider");
-const { addBalance } = require("../../economy/db");
+const { addBalance, trackStat } = require("../../economy/db");
 
 const activeChannels = new Set();
 const LABELS = ["A", "B", "C", "D"];
@@ -188,6 +188,7 @@ module.exports = {
 
         if (winnerId) {
           const newBal = await addBalance(winnerId, REWARD_WIN);
+          await trackStat(winnerId, "quizWins", 1);
           scores.set(winnerId, (scores.get(winnerId) || 0) + 1);
           resultFooter = `🎉 <@${winnerId}> trả lời đúng nhanh nhất! (**+${REWARD_WIN} xu** • Tổng: **${newBal} xu**)`;
         } else {

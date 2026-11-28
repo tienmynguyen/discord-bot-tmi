@@ -1,5 +1,6 @@
 const { EmbedBuilder, PermissionsBitField, ChannelType } = require("discord.js");
-const { getUserProfile } = require("../../economy/db");
+const { getUserProfile, SHOP_ITEMS, HIDDEN_TITLES } = require("../../economy/db");
+const { getTftRank, formatRank } = require("../../tft/rank");
 
 const KEY_PERMISSIONS = [
   { flag: PermissionsBitField.Flags.Administrator, label: "Administrator" },
@@ -89,6 +90,7 @@ module.exports = {
     // Fetch full user để lấy banner & accentColor thật từ API
     user = await user.fetch(true).catch(() => user);
     const ecoProfile = await getUserProfile(user.id);
+    const tftRank = await getTftRank(user.id);
 
     const avatarURL = (member || user).displayAvatarURL({
       extension: "png",
@@ -107,8 +109,9 @@ module.exports = {
         { name: "🆔 User ID", value: `\`${user.id}\``, inline: true },
         { name: "🤖 Loại", value: user.bot ? "Bot" : "Người dùng", inline: true },
         { name: "💰 Số dư", value: `**${ecoProfile.balance} xu**`, inline: true },
-        { name: "🎖️ Danh hiệu", value: ecoProfile.activeTitle || "Chưa có", inline: true },
+        { name: "🎖️ Danh hiệu", value: `${ecoProfile.activeTitle || "Chưa có"} (${(ecoProfile.titles || []).length}/${SHOP_ITEMS.length + HIDDEN_TITLES.length})`, inline: true },
         { name: "♟️ Elo Thế Cờ", value: `**${ecoProfile.cpElo || 800} Elo**`, inline: true },
+        { name: "🏅 Rank TFT", value: `**${formatRank(tftRank)}**`, inline: true },
         { name: "🔥 Chuỗi điểm danh", value: `${ecoProfile.streak || 0} ngày`, inline: true },
         { name: "📅 Tạo tài khoản", value: toDiscordTimestamp(user.createdAt), inline: false }
       );

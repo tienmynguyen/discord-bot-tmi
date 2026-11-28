@@ -15,6 +15,7 @@ function buildSlashDefinitions() {
       .addUserOption((o) => o.setName("user").setDescription("Người nhận xu").setRequired(true))
       .addIntegerOption((o) => o.setName("amount").setDescription("Số xu muốn chuyển").setRequired(true).setMinValue(1)),
     new SlashCommandBuilder().setName("shop").setDescription("Mở cửa hàng danh hiệu"),
+    new SlashCommandBuilder().setName("danhhieu").setDescription("Xem và đeo các danh hiệu & thành tựu ẩn đã mở"),
 
     // Chess
     new SlashCommandBuilder()
@@ -124,6 +125,24 @@ function buildSlashDefinitions() {
       .setDescription("Sang vườn bạn bè hái trộm cây đã chín")
       .addUserOption((o) => o.setName("user").setDescription("Chủ vườn muốn trộm").setRequired(true)),
     new SlashCommandBuilder().setName("cau").setDescription("Thả cần câu cá kiếm xu & nâng cấp cần"),
+    new SlashCommandBuilder().setName("wordle").setDescription("Đoán từ tiếng Anh 5 chữ cái trong 6 lượt (+80 xu)"),
+    new SlashCommandBuilder()
+      .setName("tft")
+      .setDescription("Đấu Trường Chân Lý Auto-Battler đồ họa 2D & Leo Rank")
+      .addStringOption((o) =>
+        o
+          .setName("mode")
+          .setDescription("Chế độ chơi hoặc xem rank")
+          .addChoices(
+            { name: "🤖 Solo (vs 7 AI)", value: "solo" },
+            { name: "⚔️ PvP (2-8 Người)", value: "pvp" },
+            { name: "🏅 Xem Rank TFT", value: "rank" },
+            { name: "👑 Bảng xếp hạng TFT", value: "top" },
+            { name: "📖 Hướng dẫn", value: "help" }
+          )
+      )
+      .addIntegerOption((o) => o.setName("bet").setDescription("Tiền cược Xu (chế độ PvP)").setMinValue(0))
+      .addUserOption((o) => o.setName("user").setDescription("Người muốn xem Rank TFT")),
 
     // AI & Fun
     new SlashCommandBuilder()
