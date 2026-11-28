@@ -673,3 +673,4 @@ module.exports = {
     return message.reply("❓ Không rõ lệnh con. Gõ `midnd help` để xem hướng dẫn D&D.");
   },
 };
+

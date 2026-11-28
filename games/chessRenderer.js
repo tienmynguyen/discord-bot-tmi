@@ -310,3 +310,4 @@ function renderChessBoardPNG(chess, lastMove = null) {
 }
 
 module.exports = { renderChessBoardPNG };
+

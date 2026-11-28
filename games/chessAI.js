@@ -1,152 +1,110 @@
-// Piece values (centipawns)
-const PIECE_VALUES = {
-  p: 100,
-  n: 320,
-  b: 330,
-  r: 500,
-  q: 900,
-  k: 20000,
-};
+const initStockfish = require("stockfish");
 
-// Simplified Piece-Square Tables (from White's perspective, rank 8 -> rank 1)
-const PST = {
-  p: [
-    [0,  0,  0,  0,  0,  0,  0,  0],
-    [50, 50, 50, 50, 50, 50, 50, 50],
-    [10, 10, 20, 30, 30, 20, 10, 10],
-    [5,  5, 10, 25, 25, 10,  5,  5],
-    [0,  0,  0, 20, 20,  0,  0,  0],
-    [5, -5,-10,  0,  0,-10, -5,  5],
-    [5, 10, 10,-20,-20, 10, 10,  5],
-    [0,  0,  0,  0,  0,  0,  0,  0],
-  ],
-  n: [
-    [-50,-40,-30,-30,-30,-30,-40,-50],
-    [-40,-20,  0,  0,  0,  0,-20,-40],
-    [-30,  0, 10, 15, 15, 10,  0,-30],
-    [-30,  5, 15, 20, 20, 15,  5,-30],
-    [-30,  0, 15, 20, 20, 15,  0,-30],
-    [-30,  5, 10, 15, 15, 10,  5,-30],
-    [-40,-20,  0,  5,  5,  0,-20,-40],
-    [-50,-40,-30,-30,-30,-30,-40,-50],
-  ],
-  b: [
-    [-20,-10,-10,-10,-10,-10,-10,-20],
-    [-10,  0,  0,  0,  0,  0,  0,-10],
-    [-10,  0,  5, 10, 10,  5,  0,-10],
-    [-10,  5,  5, 10, 10,  5,  5,-10],
-    [-10,  0, 10, 10, 10, 10,  0,-10],
-    [-10, 10, 10, 10, 10, 10, 10,-10],
-    [-10,  5,  0,  0,  0,  0,  5,-10],
-    [-20,-10,-10,-10,-10,-10,-10,-20],
-  ],
-  r: [
-    [0,  0,  0,  0,  0,  0,  0,  0],
-    [5, 10, 10, 10, 10, 10, 10,  5],
-    [-5, 0,  0,  0,  0,  0,  0, -5],
-    [-5, 0,  0,  0,  0,  0,  0, -5],
-    [-5, 0,  0,  0,  0,  0,  0, -5],
-    [-5, 0,  0,  0,  0,  0,  0, -5],
-    [-5, 0,  0,  0,  0,  0,  0, -5],
-    [0,  0,  0,  5,  5,  0,  0,  0],
-  ],
-  q: [
-    [-20,-10,-10, -5, -5,-10,-10,-20],
-    [-10,  0,  0,  0,  0,  0,  0,-10],
-    [-10,  0,  5,  5,  5,  5,  0,-10],
-    [-5,   0,  5,  5,  5,  5,  0, -5],
-    [0,    0,  5,  5,  5,  5,  0, -5],
-    [-10,  5,  5,  5,  5,  5,  0,-10],
-    [-10,  0,  5,  0,  0,  0,  0,-10],
-    [-20,-10,-10, -5, -5,-10,-10,-20],
-  ],
-  k: [
-    [-30,-40,-40,-50,-50,-40,-40,-30],
-    [-30,-40,-40,-50,-50,-40,-40,-30],
-    [-30,-40,-40,-50,-50,-40,-40,-30],
-    [-30,-40,-40,-50,-50,-40,-40,-30],
-    [-20,-30,-30,-40,-40,-30,-30,-20],
-    [-10,-20,-20,-20,-20,-20,-20,-10],
-    [20,  20,  0,  0,  0,  0, 20, 20],
-    [20,  30, 10,  0,  0, 10, 30, 20],
-  ],
-};
+// Fallback pure-JS piece values
+const PIECE_VALUES = { p: 100, n: 320, b: 330, r: 500, q: 900, k: 20000 };
 
-// Evaluate board from perspective of `aiColor`
-function evaluateBoard(chess, aiColor) {
-  if (chess.isCheckmate()) {
-    return chess.turn() === aiColor ? -99999 : 99999;
-  }
-  if (chess.isDraw()) return 0;
+let engineInstance = null;
+let engineReady = false;
+let currentListener = null;
+let queue = Promise.resolve();
 
-  const board = chess.board();
-  let score = 0;
-
-  for (let r = 0; r < 8; r++) {
-    for (let c = 0; c < 8; c++) {
-      const piece = board[r][c];
-      if (!piece) continue;
-
-      const base = PIECE_VALUES[piece.type] || 0;
-      const pstRow = piece.color === "w" ? r : 7 - r;
-      const pos = PST[piece.type]?.[pstRow]?.[c] || 0;
-      const val = base + pos;
-
-      score += piece.color === aiColor ? val : -val;
+function getEngine() {
+  if (engineInstance) return engineInstance;
+  engineInstance = initStockfish((line) => {
+    if (typeof currentListener === "function") {
+      currentListener(String(line));
     }
-  }
-
-  return score;
-}
-
-function orderMoves(moves) {
-  return moves.sort((a, b) => {
-    const scoreA = (a.captured ? PIECE_VALUES[a.captured] * 10 - PIECE_VALUES[a.piece] : 0) + (a.promotion ? 800 : 0);
-    const scoreB = (b.captured ? PIECE_VALUES[b.captured] * 10 - PIECE_VALUES[b.piece] : 0) + (b.promotion ? 800 : 0);
-    return scoreB - scoreA;
   });
+  return engineInstance;
 }
 
-function minimax(chess, depth, alpha, beta, maximizing, aiColor) {
-  if (depth === 0 || chess.isGameOver()) {
-    return evaluateBoard(chess, aiColor);
-  }
-
-  const moves = orderMoves(chess.moves({ verbose: true }));
-
-  if (maximizing) {
-    let maxEval = -Infinity;
-    for (const m of moves) {
-      chess.move(m);
-      const ev = minimax(chess, depth - 1, alpha, beta, false, aiColor);
-      chess.undo();
-      if (ev > maxEval) maxEval = ev;
-      if (ev > alpha) alpha = ev;
-      if (beta <= alpha) break;
-    }
-    return maxEval;
-  } else {
-    let minEval = Infinity;
-    for (const m of moves) {
-      chess.move(m);
-      const ev = minimax(chess, depth - 1, alpha, beta, true, aiColor);
-      chess.undo();
-      if (ev < minEval) minEval = ev;
-      if (ev < beta) beta = ev;
-      if (beta <= alpha) break;
-    }
-    return minEval;
+function sendUci(engine, cmd) {
+  if (typeof engine.processCommand === "function") {
+    engine.processCommand(cmd);
+  } else if (typeof engine.postMessage === "function") {
+    engine.postMessage(cmd);
   }
 }
 
-function chooseBotMove(chess, difficulty = "medium") {
-  const moves = orderMoves(chess.moves({ verbose: true }));
+function runStockfishTask(fen, skillLevel, moveTimeMs) {
+  const task = () =>
+    new Promise((resolve, reject) => {
+      let timer;
+      try {
+        const engine = getEngine();
+
+        const initAndGo = () => {
+          currentListener = (line) => {
+            if (line.startsWith("bestmove")) {
+              clearTimeout(timer);
+              currentListener = null;
+              const parts = line.split(/\s+/);
+              resolve(parts[1] && parts[1] !== "(none)" ? parts[1] : null);
+            }
+          };
+          sendUci(engine, `setoption name Skill Level value ${skillLevel}`);
+          sendUci(engine, `position fen ${fen}`);
+          sendUci(engine, `go movetime ${moveTimeMs}`);
+        };
+
+        timer = setTimeout(() => {
+          currentListener = null;
+          reject(new Error("Stockfish timeout"));
+        }, moveTimeMs + 3000);
+
+        if (!engineReady) {
+          currentListener = (line) => {
+            if (line === "readyok") {
+              engineReady = true;
+              initAndGo();
+            }
+          };
+          sendUci(engine, "uci");
+          sendUci(engine, "isready");
+        } else {
+          initAndGo();
+        }
+      } catch (err) {
+        clearTimeout(timer);
+        currentListener = null;
+        reject(err);
+      }
+    });
+
+  const next = queue.then(task, task);
+  queue = next.catch(() => {});
+  return next;
+}
+
+function uciToMove(chess, uci) {
+  if (!uci || uci.length < 4) return null;
+  const from = uci.slice(0, 2);
+  const to = uci.slice(2, 4);
+  const promotion = uci.length > 4 ? uci[4] : undefined;
+  const moves = chess.moves({ verbose: true });
+  return (
+    moves.find(
+      (m) => m.from === from && m.to === to && (!promotion || m.promotion === promotion)
+    ) || null
+  );
+}
+
+function fallbackMove(chess) {
+  const moves = chess.moves({ verbose: true });
+  if (moves.length === 0) return null;
+  moves.sort((a, b) => {
+    const sa = a.captured ? PIECE_VALUES[a.captured] * 10 - PIECE_VALUES[a.piece] : 0;
+    const sb = b.captured ? PIECE_VALUES[b.captured] * 10 - PIECE_VALUES[b.piece] : 0;
+    return sb - sa;
+  });
+  return moves[0];
+}
+
+async function chooseBotMove(chess, difficulty = "medium") {
+  const moves = chess.moves({ verbose: true });
   if (moves.length === 0) return null;
 
-  const aiColor = chess.turn();
-
   if (difficulty === "easy") {
-    // 50% lấy nước ăn quân/ngẫu nhiên tốt, 50% ngẫu nhiên hoàn toàn
     const captures = moves.filter((m) => m.captured);
     if (captures.length > 0 && Math.random() < 0.5) {
       return captures[Math.floor(Math.random() * captures.length)];
@@ -154,23 +112,22 @@ function chooseBotMove(chess, difficulty = "medium") {
     return moves[Math.floor(Math.random() * moves.length)];
   }
 
-  const depth = difficulty === "hard" ? 3 : 2;
-  let bestMove = moves[0];
-  let bestScore = -Infinity;
+  const config =
+    difficulty === "gm"
+      ? { skill: 20, time: 600 }
+      : difficulty === "hard"
+      ? { skill: 16, time: 350 }
+      : { skill: 5, time: 150 };
 
-  for (const m of moves) {
-    chess.move(m);
-    const score = minimax(chess, depth - 1, -Infinity, Infinity, false, aiColor);
-    chess.undo();
-
-    if (score > bestScore) {
-      bestScore = score;
-      bestMove = m;
-    }
+  try {
+    const uci = await runStockfishTask(chess.fen(), config.skill, config.time);
+    const move = uciToMove(chess, uci);
+    if (move) return move;
+  } catch (err) {
+    console.error("Stockfish fallback:", err.message);
   }
 
-  return bestMove;
+  return fallbackMove(chess);
 }
 
 module.exports = { chooseBotMove };
-

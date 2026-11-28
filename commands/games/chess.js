@@ -14,8 +14,9 @@ const activeGames = new Set();
 
 const DIFF_LABELS = {
   easy: "🟢 Dễ",
-  medium: "🟡 Trung bình",
-  hard: "🔴 Khó",
+  medium: "🟡 Trung bình (Stockfish)",
+  hard: "🔴 Khó (Stockfish)",
+  gm: "💀 Đại Kiện Tướng (Stockfish Max)",
 };
 
 function buildButtons(disabled = false, drawOfferBy = null, isVsBot = false) {
@@ -70,6 +71,7 @@ function parseBotArgs(args) {
 
   let difficulty = "medium";
   if (lower.includes("easy") || lower.includes("de")) difficulty = "easy";
+  else if (lower.includes("gm") || lower.includes("max") || lower.includes("impossible")) difficulty = "gm";
   else if (lower.includes("hard") || lower.includes("kho")) difficulty = "hard";
   else if (lower.includes("medium") || lower.includes("tb")) difficulty = "medium";
 
@@ -95,7 +97,7 @@ module.exports = {
       return message.reply(
         "❌ Hãy tag đối thủ hoặc đấu với máy!\n" +
         "• Đấu người: `micovua @user [tiền cược]`\n" +
-        "• Đấu máy: `micovua <easy|medium|hard> bot [tiền cược]`"
+        "• Đấu máy: `micovua <easy|medium|hard|gm> bot [tiền cược]`"
       );
     }
 
@@ -236,12 +238,36 @@ module.exports = {
 
       // Nếu đấu với máy, máy tự đi nước tiếp theo
       if (isVsBot && chess.turn() === "b") {
-        const botMove = chooseBotMove(chess, difficulty);
+        // Cập nhật ngay bàn cờ của người chơi + gửi trạng thái đếm giây để biết bot đang tính
+        await boardMsg.edit(
+          buildBoardPayload(`⏳ **Máy (${DIFF_LABELS[difficulty]}) đang suy nghĩ nước đi...**`, "#ffaa00", true)
+        ).catch(() => {});
+
+        const t0 = Date.now();
+        const thinkingMsg = await message.channel
+          .send(`🤖 **Stockfish đang tính toán...** ⏱️ \`0.0s\``)
+          .catch(() => null);
+
+        const ticker = setInterval(() => {
+          if (!thinkingMsg) return;
+          const elapsed = ((Date.now() - t0) / 1000).toFixed(1);
+          thinkingMsg.edit(`🤖 **Stockfish đang tính toán...** ⏱️ \`${elapsed}s\``).catch(() => {});
+        }, 1000);
+
+        let botMove = null;
+        try {
+          botMove = await chooseBotMove(chess, difficulty);
+        } finally {
+          clearInterval(ticker);
+          if (thinkingMsg) await thinkingMsg.delete().catch(() => {});
+        }
+
+        const thinkSec = ((Date.now() - t0) / 1000).toFixed(2);
         if (botMove) {
           const played = chess.move(botMove);
           moveCount++;
           lastMoveObj = played;
-          lastMoveText = `🤖 ${played.san} (${played.from}→${played.to})`;
+          lastMoveText = `🤖 ${played.san} (${played.from}→${played.to}) • ⏱️ ${thinkSec}s`;
 
           if (chess.isCheckmate()) {
             const rewardMsg = await settleBet(client.user.id, players.w.id);

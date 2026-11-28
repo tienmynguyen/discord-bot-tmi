@@ -27,9 +27,10 @@ module.exports = {
                         "`mibaucua [stop]` - Bầu Cua tự động 24/7 mỗi 1 phút (**100 xu**/lượt)\n" +
                         "`mixidach [cược]` - Sòng Xì Dách nhiều người (nút bấm)\n" +
                         "`mixo @user [cược]` - Cờ Caro 3x3 vô hạn thời gian\n" +
-                        "`micovua @user [cược]` hoặc `micovua <easy|medium|hard> bot [cược]` - Cờ Vua đấu người/máy\n" +
+                        "`micovua @user [cược]` hoặc `micovua <easy|medium|hard|gm> bot [cược]` - Cờ Vua đấu người/Stockfish\n" +
                         "`micp` - Giải thế cờ vua 1000 Level (**100 xu**/ván, thắng **+100 xu**)\n" +
                         "`mikbb @user [cược]` - Oẳn Tù Tì thách đấu\n" +
+                        "`miquiz [chủ đề] [số câu]` - Đố vui AI trắc nghiệm (**+80 xu**/câu)\n" +
                         "`midoanso [giới hạn]` - Đua đoán số (thắng **+100 xu**)\n" +
                         "`minoitu [từ mở đầu]` - Nối từ (2 ngày/lượt, không thưởng xu)",
                 },
