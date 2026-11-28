@@ -2,6 +2,7 @@
  * AI Provider sử dụng Kandes AI Studio (OpenAI-compatible)
  * Model mặc định: kimi-k3.1-pro
  */
+const { request } = require("../utils/http");
 
 const DEFAULT_BASE_URL = "https://apistudio.kandes.shop/v1";
 const DEFAULT_MODEL = "kimi-k3.1-pro";
@@ -24,7 +25,7 @@ async function generateChat(messages, options = {}) {
   const baseUrl = (process.env.KIMI_BASE_URL || DEFAULT_BASE_URL).replace(/\/+$/, "");
   const model = options.model || process.env.KIMI_MODEL || DEFAULT_MODEL;
 
-  const response = await fetch(`${baseUrl}/chat/completions`, {
+  const response = await request(`${baseUrl}/chat/completions`, {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
@@ -56,7 +57,7 @@ async function generateImage(prompt, options = {}) {
   const model = options.model || process.env.IMAGE_MODEL || DEFAULT_IMAGE_MODEL;
 
   // 1. Thử endpoint chuẩn OpenAI /images/generations
-  const imgRes = await fetch(`${baseUrl}/images/generations`, {
+  const imgRes = await request(`${baseUrl}/images/generations`, {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
@@ -82,7 +83,7 @@ async function generateImage(prompt, options = {}) {
   }
 
   // 2. Fallback nếu gateway trả ảnh qua /chat/completions
-  const chatRes = await fetch(`${baseUrl}/chat/completions`, {
+  const chatRes = await request(`${baseUrl}/chat/completions`, {
     method: "POST",
     headers: {
       "Content-Type": "application/json",

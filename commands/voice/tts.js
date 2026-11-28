@@ -8,6 +8,7 @@ const {
 } = require("@discordjs/voice");
 const { PermissionsBitField } = require("discord.js");
 const { Readable } = require("stream");
+const { request } = require("../../utils/http");
 
 module.exports = {
     name: "tts",
@@ -36,10 +37,10 @@ module.exports = {
                 timeout: 10000,
             });
 
-            const response = await fetch(audioURL);
+            const response = await request(audioURL);
             if (!response.ok) throw new Error("Không thể tải âm thanh từ Google");
 
-            const audioBuffer = Buffer.from(await response.arrayBuffer());
+            const audioBuffer = await response.buffer();
             const stream = Readable.from(audioBuffer);
 
             connection = joinVoiceChannel({
