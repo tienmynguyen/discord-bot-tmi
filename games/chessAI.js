@@ -1,3 +1,4 @@
+const path = require("path");
 const initStockfish = require("stockfish");
 
 // Fallback pure-JS piece values
@@ -8,13 +9,26 @@ let engineReady = false;
 let currentListener = null;
 let queue = Promise.resolve();
 
+let useAsmFallback = false;
+
+function getEnginePath() {
+  try {
+    const pkgDir = path.dirname(require.resolve("stockfish/package.json"));
+    return path.join(pkgDir, "bin", useAsmFallback ? "stockfish-19-asm.js" : "stockfish-19-lite.js");
+  } catch {
+    return "";
+  }
+}
+
 function getEngine() {
   if (engineInstance) return engineInstance;
-  engineInstance = initStockfish((line) => {
+  const engPath = getEnginePath();
+  const onMsg = (line) => {
     if (typeof currentListener === "function") {
       currentListener(String(line));
     }
-  });
+  };
+  engineInstance = engPath ? initStockfish(engPath, onMsg) : initStockfish(onMsg);
   return engineInstance;
 }
 
@@ -162,8 +176,11 @@ function analyzeMate(fen, moveTimeMs = 200) {
 
         timer = setTimeout(() => {
           currentListener = null;
+          engineInstance = null;
+          engineReady = false;
+          useAsmFallback = true;
           reject(new Error("Stockfish mate timeout"));
-        }, moveTimeMs + 3000);
+        }, moveTimeMs + 5000);
 
         if (!engineReady) {
           currentListener = (line) => {

@@ -207,8 +207,13 @@ module.exports = {
       }
 
       // Nếu người chơi đi nước khác đáp án chính, dùng Stockfish kiểm tra xem có ép chiếu hết không
-      const oppAnalysis = await analyzeMate(chess.fen(), 220);
-      const oppMate = oppAnalysis?.mate;
+      let oppAnalysis = null;
+      try {
+        oppAnalysis = await analyzeMate(chess.fen(), 220);
+      } catch (err) {
+        console.error("Stockfish analyzeMate fallback:", err.message);
+      }
+      const oppMate = oppAnalysis?.mate ?? null;
       const isForcedMate = oppMate !== null && oppMate < 0 && Math.abs(oppMate) <= movesRemaining - 1;
 
       if (!isForcedMate) {
@@ -216,8 +221,10 @@ module.exports = {
         if (expectedUci) {
           hint = ` (Gợi ý nước đúng: \`${expectedUci}\`)`;
         } else {
-          const bestBefore = await analyzeMate(snapshotFen, 220);
-          if (bestBefore?.bestMove) hint = ` (Gợi ý nước đúng: \`${bestBefore.bestMove}\`)`;
+          try {
+            const bestBefore = await analyzeMate(snapshotFen, 220);
+            if (bestBefore?.bestMove) hint = ` (Gợi ý nước đúng: \`${bestBefore.bestMove}\`)`;
+          } catch {}
         }
         const curBal = (await getUserProfile(uid)).balance;
         const eloDelta = getEloDelta(puzzle.mateIn, false);
