@@ -991,41 +991,43 @@ module.exports = {
   run: async (client, message, args) => {
     const sub = (args[0] || "help").toLowerCase();
 
-    if (sub === "start") return handleStart(message);
-    if (sub === "hunt" || sub === "catch") return handleHunt(message);
-    if (sub === "bag" || sub === "team" || sub === "box") return handleBag(message);
-    if (sub === "shop" || sub === "buy") return handleShop(message, args.slice(1));
-    if (sub === "battle" || sub === "gym" || sub === "pve") return handleBattlePve(message);
+    if (sub === "start" || sub === "s") return handleStart(message);
+    if (sub === "hunt" || sub === "catch" || sub === "h") return handleHunt(message);
+    if (sub === "bag" || sub === "team" || sub === "box" || sub === "b") return handleBag(message);
+    if (sub === "shop" || sub === "buy" || sub === "sh") return handleShop(message, args.slice(1));
+    if (sub === "battle" || sub === "gym" || sub === "pve" || sub === "g") return handleBattlePve(message);
     if (sub === "pvp") {
       const target = message.mentions?.users?.first();
       const bet = Math.max(0, parseInt(args[2] || args[1], 10) || 0);
       return handlePvp(message, target, bet);
     }
-    if (sub === "daily") return handleDaily(message);
-    if (sub === "gift" || sub === "trade") {
+    if (sub === "daily" || sub === "d") return handleDaily(message);
+    if (sub === "gift" || sub === "trade" || sub === "gf") {
       const target = message.mentions?.users?.first();
       return handleGift(message, target);
     }
-    if (sub === "dex" || sub === "pokedex") return handleDex(message, args.slice(1).join(" "));
-    if (sub === "top" || sub === "rank") return handleTop(message);
+    if (sub === "dex" || sub === "pokedex" || sub === "dx") return handleDex(message, args.slice(1).join(" "));
+    if (sub === "top" || sub === "rank" || sub === "t") return handleTop(message);
 
     const helpEmbed = new EmbedBuilder()
       .setColor(0xef4444)
-      .setTitle("🔴 THẾ GIỚI POKÉMON — Hướng dẫn")
+      .setTitle("🔴 THẾ GIỚI POKÉMON — Lệnh rút gọn siêu nhanh")
       .setThumbnail(getAnimatedUrl(6, false))
       .setImage(getSpriteUrl(10034, false))
       .setDescription(
         `Thu phục **${POKEMON_LIST.length} loài Pokémon** (kèm ✨ Shiny & **10 Tiến hóa Mega**), khiêu chiến ${GYM_LEADERS.length} Gym Leader và đấu PvP!\n\n` +
-          "**📌 Danh sách lệnh:**\n" +
-          "• `/poke start` — Chọn Pokémon khởi đầu\n" +
-          "• `/poke hunt` — Đi săn Pokémon hoang dã (GIF 3D động)\n" +
-          "• `/poke bag` — Xem túi, cho ăn 🍬 Rare Candy & Tiến hóa 💎 Mega\n" +
-          "• `/poke battle` — Khiêu chiến 8 Gym Leader (hỗ trợ 🧪 Hyper Potion)\n" +
-          "• `/poke pvp @user [bet]` — Thách đấu PvP theo lượt (cược Xu)\n" +
-          "• `/poke shop` — Mua Poké Ball, Rare Candy, Potion & Mega Stone\n" +
-          "• `/poke daily` — Nhận tiếp tế Poké Ball & Xu mỗi ngày\n" +
-          "• `/poke gift @user` — Tặng Pokémon đồng hành cho bạn bè\n" +
-          "• `/poke dex <tên/id>` & `/poke top` — Tra cứu Pokédex & BXH"
+          "**⚡ Lệnh rút gọn (Prefix `mi` / Slash `/`):**\n" +
+          "• `miph` (`/ph`) — Đi săn Pokémon hoang dã\n" +
+          "• `mipb` (`/pb`) — Xem túi, dùng 🍬 Rare Candy & Tiến hóa 💎 Mega\n" +
+          "• `mipg` (`/pg`) — Khiêu chiến 8 Gym Leader\n" +
+          "• `mipvp @user [bet]` (`/pvp`) — Thách đấu PvP theo lượt\n" +
+          "• `mips` (`/ps`) — Cửa hàng Poké Mart\n" +
+          "• `mipd <tên/id>` (`/pd`) — Tra cứu Pokédex\n\n" +
+          "**📌 Lệnh bổ sung:**\n" +
+          "• `mipoke start` — Chọn Pokémon khởi đầu\n" +
+          "• `mipoke daily` — Nhận tiếp tế hằng ngày\n" +
+          "• `mipoke gift @user` — Tặng Pokémon cho bạn bè\n" +
+          "• `mipoke top` — Bảng xếp hạng Huấn Luyện Viên"
       );
     return message.reply({ embeds: [helpEmbed] });
   },

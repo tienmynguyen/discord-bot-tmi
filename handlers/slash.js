@@ -150,6 +150,23 @@ function buildSlashDefinitions() {
       .addUserOption((o) => o.setName("user").setDescription("Đối thủ PvP (dùng với chế độ pvp)"))
       .addIntegerOption((o) => o.setName("bet").setDescription("Tiền cược Xu (dùng với pvp)").setMinValue(0))
       .addStringOption((o) => o.setName("query").setDescription("Tên hoặc số Pokédex (dùng với dex)")),
+    new SlashCommandBuilder().setName("ph").setDescription("Đi săn Pokémon hoang dã (rút gọn của /poke hunt)"),
+    new SlashCommandBuilder().setName("pb").setDescription("Mở túi Pokémon & tiến hóa Mega (rút gọn của /poke bag)"),
+    new SlashCommandBuilder().setName("pg").setDescription("Khiêu chiến Gym Leader (rút gọn của /poke battle)"),
+    new SlashCommandBuilder()
+      .setName("ps")
+      .setDescription("Mở cửa hàng Poké Mart (rút gọn của /poke shop)")
+      .addStringOption((o) => o.setName("item").setDescription("Tên vật phẩm muốn mua nhanh"))
+      .addIntegerOption((o) => o.setName("qty").setDescription("Số lượng").setMinValue(1)),
+    new SlashCommandBuilder()
+      .setName("pd")
+      .setDescription("Tra cứu Pokédex (rút gọn của /poke dex)")
+      .addStringOption((o) => o.setName("query").setDescription("Tên hoặc số Pokédex")),
+    new SlashCommandBuilder()
+      .setName("pvp")
+      .setDescription("Thách đấu Pokémon PvP (rút gọn của /poke pvp)")
+      .addUserOption((o) => o.setName("user").setDescription("Đối thủ muốn thách đấu").setRequired(true))
+      .addIntegerOption((o) => o.setName("bet").setDescription("Tiền cược Xu").setMinValue(0)),
 
     // AI & Fun
     new SlashCommandBuilder()

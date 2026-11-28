@@ -58,7 +58,8 @@ const CATEGORIES = {
       { name: "mitrom", usage: "mitrom @user", aliases: "misteal", info: "Hái trộm cây đã chín của bạn bè." },
       { name: "micau", usage: "micau", aliases: "mifish, micauca", info: "Câu cá kiếm xu & nâng cấp cần câu." },
       { name: "miwordle", usage: "miwordle", aliases: "miwd", info: "Đoán từ tiếng Anh 5 chữ cái trong 6 lượt (+80 xu)." },
-      { name: "mipoke", usage: "mipoke <start|hunt|bag|battle|pvp|shop|daily|gift|dex|top>", aliases: "mipokemon, mipkm", info: "Thu phục 78+ Pokémon (GIF 3D & Mega), đấu 8 Gym và PvP." },
+      { name: "mipoke", usage: "mipoke <start|daily|gift|top>", aliases: "mipokemon, mipkm", info: "Hệ thống Pokémon (78+ loài, GIF 3D & Tiến hóa Mega)." },
+      { name: "miph / mipb / mipg", usage: "miph | mipb | mipg | mips | mipd | mipvp", aliases: "miphunt, mipbag, mipgym", info: "Lệnh rút gọn Pokémon: Săn (ph), Túi (pb), Gym (pg), Shop (ps), Dex (pd), PvP (pvp)." },
     ],
   },
   ai: {
