@@ -36,12 +36,14 @@ function ensureLocalUser(db, userId) {
       streak: 0,
       titles: [],
       activeTitle: null,
+      cpLevel: 1,
     };
   }
   if (typeof db[userId].balance !== "number") db[userId].balance = DEFAULT_BALANCE;
   if (typeof db[userId].streak !== "number") db[userId].streak = 0;
   if (!Array.isArray(db[userId].titles)) db[userId].titles = [];
   if (db[userId].activeTitle === undefined) db[userId].activeTitle = null;
+  if (typeof db[userId].cpLevel !== "number") db[userId].cpLevel = 1;
   return db[userId];
 }
 
@@ -63,6 +65,7 @@ async function ensureMongoUser(col, userId) {
         streak: 0,
         titles: [],
         activeTitle: null,
+        cpLevel: 1,
       },
     },
     { upsert: true }
@@ -80,6 +83,7 @@ async function getUserProfile(userId) {
       streak: doc.streak ?? 0,
       titles: Array.isArray(doc.titles) ? doc.titles : [],
       activeTitle: doc.activeTitle ?? null,
+      cpLevel: doc.cpLevel ?? 1,
     };
   }
 
@@ -88,6 +92,20 @@ async function getUserProfile(userId) {
   const user = ensureLocalUser(db, userId);
   if (!existed) saveLocalDB(db);
   return { ...user };
+}
+
+async function setCpLevel(userId, level) {
+  const col = await getUsersCollection();
+  if (col) {
+    await ensureMongoUser(col, userId);
+    await col.updateOne({ _id: userId }, { $set: { cpLevel: level } });
+    return level;
+  }
+  const db = loadLocalDB();
+  const user = ensureLocalUser(db, userId);
+  user.cpLevel = level;
+  saveLocalDB(db);
+  return level;
 }
 
 async function getBalance(userId) {
@@ -263,4 +281,5 @@ module.exports = {
   claimDaily,
   getTopBalances,
   buyShopTitle,
+  setCpLevel,
 };

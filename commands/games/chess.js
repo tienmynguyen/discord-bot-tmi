@@ -8,17 +8,29 @@ const {
 const { Chess } = require("chess.js");
 const { getBalance, addBalance } = require("../../economy/db");
 const { renderChessBoardPNG } = require("../../games/chessRenderer");
+const { chooseBotMove } = require("../../games/chessAI");
 
 const activeGames = new Set();
 
-function buildButtons(disabled = false, drawOfferBy = null) {
-  const row = new ActionRowBuilder().addComponents(
-    new ButtonBuilder()
-      .setCustomId("chess_draw")
-      .setLabel(drawOfferBy ? "Đồng ý hòa" : "Xin hòa")
-      .setEmoji("🤝")
-      .setStyle(drawOfferBy ? ButtonStyle.Success : ButtonStyle.Secondary)
-      .setDisabled(disabled),
+const DIFF_LABELS = {
+  easy: "🟢 Dễ",
+  medium: "🟡 Trung bình",
+  hard: "🔴 Khó",
+};
+
+function buildButtons(disabled = false, drawOfferBy = null, isVsBot = false) {
+  const buttons = [];
+  if (!isVsBot) {
+    buttons.push(
+      new ButtonBuilder()
+        .setCustomId("chess_draw")
+        .setLabel(drawOfferBy ? "Đồng ý hòa" : "Xin hòa")
+        .setEmoji("🤝")
+        .setStyle(drawOfferBy ? ButtonStyle.Success : ButtonStyle.Secondary)
+        .setDisabled(disabled)
+    );
+  }
+  buttons.push(
     new ButtonBuilder()
       .setCustomId("chess_resign")
       .setLabel("Đầu hàng / Hủy")
@@ -26,18 +38,16 @@ function buildButtons(disabled = false, drawOfferBy = null) {
       .setStyle(ButtonStyle.Danger)
       .setDisabled(disabled)
   );
-  return [row];
+  return [new ActionRowBuilder().addComponents(buttons)];
 }
 
 function tryMakeMove(chess, input) {
   const raw = input.trim();
-  // Thử SAN trực tiếp (e4, Nf3, O-O, Qxd5...)
   try {
     const m = chess.move(raw);
     if (m) return m;
   } catch {}
 
-  // Thử dạng tọa độ: "e2e4", "e2 e4", "e7e8q"
   const compact = raw.toLowerCase().replace(/\s+/g, "");
   const match = compact.match(/^([a-h][1-8])([a-h][1-8])([qrbn])?$/);
   if (match) {
@@ -54,6 +64,21 @@ function tryMakeMove(chess, input) {
   return null;
 }
 
+function parseBotArgs(args) {
+  const lower = args.map((a) => a.toLowerCase());
+  if (!lower.includes("bot")) return null;
+
+  let difficulty = "medium";
+  if (lower.includes("easy") || lower.includes("de")) difficulty = "easy";
+  else if (lower.includes("hard") || lower.includes("kho")) difficulty = "hard";
+  else if (lower.includes("medium") || lower.includes("tb")) difficulty = "medium";
+
+  const numArg = args.find((a) => /^\d+$/.test(a));
+  const bet = numArg ? parseInt(numArg, 10) : 0;
+
+  return { difficulty, bet };
+}
+
 module.exports = {
   name: "covua",
   aliases: ["chess", "cv"],
@@ -63,13 +88,21 @@ module.exports = {
       return message.reply("⚠️ Kênh này đang có ván Cờ Vua diễn ra!");
     }
 
-    const opponent = message.mentions.users.first();
-    if (!opponent || opponent.bot || opponent.id === message.author.id) {
-      return message.reply("❌ Hãy tag một người chơi hợp lệ! VD: `micovua @user [tiền cược]`");
+    const botConfig = parseBotArgs(args);
+    const opponent = botConfig ? client.user : message.mentions.users.first();
+
+    if (!botConfig && (!opponent || opponent.bot || opponent.id === message.author.id)) {
+      return message.reply(
+        "❌ Hãy tag đối thủ hoặc đấu với máy!\n" +
+        "• Đấu người: `micovua @user [tiền cược]`\n" +
+        "• Đấu máy: `micovua <easy|medium|hard> bot [tiền cược]`"
+      );
     }
 
     let bet = 0;
-    if (args[1] !== undefined) {
+    if (botConfig) {
+      bet = botConfig.bet;
+    } else if (args[1] !== undefined) {
       bet = parseInt(args[1], 10);
       if (isNaN(bet) || bet < 0) {
         return message.reply("❌ Số xu cược không hợp lệ!");
@@ -78,27 +111,33 @@ module.exports = {
 
     if (bet > 0) {
       const bal1 = await getBalance(message.author.id);
-      const bal2 = await getBalance(opponent.id);
-
       if (bal1 < bet) {
         return message.reply(`❌ Bạn chỉ có **${bal1} xu**, không đủ để cược **${bet} xu**!`);
       }
-      if (bal2 < bet) {
-        return message.reply(`❌ **${opponent.username}** chỉ có **${bal2} xu**, không đủ để cược **${bet} xu**!`);
+      if (!botConfig) {
+        const bal2 = await getBalance(opponent.id);
+        if (bal2 < bet) {
+          return message.reply(`❌ **${opponent.username}** chỉ có **${bal2} xu**, không đủ để cược **${bet} xu**!`);
+        }
       }
     }
 
     activeGames.add(message.channel.id);
 
+    const isVsBot = Boolean(botConfig);
+    const difficulty = botConfig?.difficulty || "medium";
     const chess = new Chess();
     const players = {
       w: { id: message.author.id, label: "⬜ Trắng" },
-      b: { id: opponent.id, label: "⬛ Đen" },
+      b: {
+        id: opponent.id,
+        label: isVsBot ? `⬛ Máy (${DIFF_LABELS[difficulty]})` : "⬛ Đen",
+      },
     };
 
     let lastMoveObj = null;
     let lastMoveText = "Chưa có nước đi nào";
-    let drawOfferBy = null; // "w" | "b" | null
+    let drawOfferBy = null;
     let moveCount = 0;
 
     const buildBoardPayload = (statusOverride = null, color = "#2b2d31", disabled = false) => {
@@ -120,7 +159,7 @@ module.exports = {
 
       const embed = new EmbedBuilder()
         .setColor(color)
-        .setTitle("♟️ CỜ VUA")
+        .setTitle(isVsBot ? `♟️ CỜ VUA VS MÁY (${DIFF_LABELS[difficulty]})` : "♟️ CỜ VUA")
         .setDescription(
           `⬜ Trắng: <@${players.w.id}> vs ⬛ Đen: <@${players.b.id}> | ${betNotice}\n` +
           `📝 Nước vừa đi: **${lastMoveText}**\n\n${status}`
@@ -130,15 +169,16 @@ module.exports = {
       return {
         embeds: [embed],
         files: [attachment],
-        components: buildButtons(disabled, disabled ? null : drawOfferBy),
+        components: buildButtons(disabled, disabled ? null : drawOfferBy, isVsBot),
       };
     };
 
     const boardMsg = await message.channel.send(buildBoardPayload());
 
-    // Thời gian vô hạn cho tới khi kết thúc ván
     const msgCollector = message.channel.createMessageCollector({
-      filter: (m) => !m.author.bot && (m.author.id === players.w.id || m.author.id === players.b.id),
+      filter: (m) =>
+        !m.author.bot &&
+        (m.author.id === players.w.id || (!isVsBot && m.author.id === players.b.id)),
     });
 
     const btnCollector = boardMsg.createMessageComponentCollector();
@@ -147,6 +187,20 @@ module.exports = {
       activeGames.delete(message.channel.id);
       if (!msgCollector.ended) msgCollector.stop(reason);
       if (!btnCollector.ended) btnCollector.stop(reason);
+    };
+
+    const settleBet = async (winnerId, loserId) => {
+      if (bet <= 0) return "";
+      let msg = "";
+      if (winnerId !== client.user.id) {
+        const newWin = await addBalance(winnerId, bet);
+        msg += `<@${winnerId}> nhận **+${bet} xu** (Tổng: **${newWin} xu**)`;
+      }
+      if (loserId !== client.user.id) {
+        const newLose = await addBalance(loserId, -bet);
+        msg += (msg ? " | " : "") + `<@${loserId}> mất **-${bet} xu** (Còn: **${newLose} xu**)`;
+      }
+      return msg ? `\n💰 ${msg}` : "";
     };
 
     msgCollector.on("collect", async (m) => {
@@ -166,12 +220,7 @@ module.exports = {
       if (chess.isCheckmate()) {
         const winner = players[turnColor];
         const loser = players[turnColor === "w" ? "b" : "w"];
-        let rewardMsg = "";
-        if (bet > 0) {
-          const newWinBal = await addBalance(winner.id, bet);
-          const newLoseBal = await addBalance(loser.id, -bet);
-          rewardMsg = `\n💰 <@${winner.id}> nhận **+${bet} xu** (Tổng: **${newWinBal} xu**) | <@${loser.id}> mất **-${bet} xu** (Còn: **${newLoseBal} xu**)`;
-        }
+        const rewardMsg = await settleBet(winner.id, loser.id);
         finishGame(`checkmate:${winner.id}`);
         return boardMsg.edit(
           buildBoardPayload(`🏆 **CHIẾU HẾT!** <@${winner.id}> giành chiến thắng!${rewardMsg}`, "#00cc66", true)
@@ -185,12 +234,38 @@ module.exports = {
         ).catch(() => {});
       }
 
+      // Nếu đấu với máy, máy tự đi nước tiếp theo
+      if (isVsBot && chess.turn() === "b") {
+        const botMove = chooseBotMove(chess, difficulty);
+        if (botMove) {
+          const played = chess.move(botMove);
+          moveCount++;
+          lastMoveObj = played;
+          lastMoveText = `🤖 ${played.san} (${played.from}→${played.to})`;
+
+          if (chess.isCheckmate()) {
+            const rewardMsg = await settleBet(client.user.id, players.w.id);
+            finishGame("bot_win");
+            return boardMsg.edit(
+              buildBoardPayload(`🤖 **CHIẾU HẾT!** Máy (${DIFF_LABELS[difficulty]}) đã thắng!${rewardMsg}`, "#ff4444", true)
+            ).catch(() => {});
+          }
+
+          if (chess.isDraw()) {
+            finishGame("draw");
+            return boardMsg.edit(
+              buildBoardPayload(`🤝 **HÒA CỜ!** Ván đấu kết thúc hòa.${bet > 0 ? " (Hoàn cược)" : ""}`, "#ffaa00", true)
+            ).catch(() => {});
+          }
+        }
+      }
+
       await boardMsg.edit(buildBoardPayload()).catch(() => {});
     });
 
     btnCollector.on("collect", async (interaction) => {
       const uid = interaction.user.id;
-      const playerColor = uid === players.w.id ? "w" : uid === players.b.id ? "b" : null;
+      const playerColor = uid === players.w.id ? "w" : (!isVsBot && uid === players.b.id) ? "b" : null;
 
       if (!playerColor) {
         return interaction.reply({ content: "❌ Bạn không tham gia ván cờ này!", ephemeral: true });
@@ -206,12 +281,7 @@ module.exports = {
 
         const loser = players[playerColor];
         const winner = players[playerColor === "w" ? "b" : "w"];
-        let rewardMsg = "";
-        if (bet > 0) {
-          const newWinBal = await addBalance(winner.id, bet);
-          const newLoseBal = await addBalance(loser.id, -bet);
-          rewardMsg = `\n💰 <@${winner.id}> nhận **+${bet} xu** (Tổng: **${newWinBal} xu**) | <@${loser.id}> mất **-${bet} xu** (Còn: **${newLoseBal} xu**)`;
-        }
+        const rewardMsg = await settleBet(winner.id, loser.id);
 
         finishGame(`resign:${winner.id}`);
         return interaction.update(
@@ -237,4 +307,3 @@ module.exports = {
     });
   },
 };
-
