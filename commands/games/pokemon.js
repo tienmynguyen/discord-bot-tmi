@@ -89,6 +89,7 @@ async function handleStart(message) {
   });
 
   collector.on("collect", async (i) => {
+    await i.deferUpdate().catch(() => {});
     const dexId = Number(i.customId.split("_").pop());
     const sp = getSpecies(dexId);
     if (!sp) return;
@@ -112,7 +113,7 @@ async function handleStart(message) {
       .setThumbnail(getAnimatedUrl(sp, shiny))
       .setImage(getSpriteUrl(dexId, shiny));
 
-    await i.update({ embeds: [doneEmbed], components: [] });
+    await i.editReply({ embeds: [doneEmbed], components: [] }).catch(() => msg.edit({ embeds: [doneEmbed], components: [] }).catch(() => {}));
   });
 
   collector.on("end", (col) => {
@@ -196,12 +197,16 @@ async function handleHunt(message) {
 
   const msg = await message.reply({ embeds: [buildEncounterEmbed()], components: [buildButtons()] });
 
+  let huntBusy = false;
   const collector = msg.createMessageComponentCollector({
     filter: (i) => i.user.id === userId && i.customId.startsWith(prefix),
     time: 35000,
   });
 
   collector.on("collect", async (i) => {
+    if (huntBusy) {
+      return i.deferUpdate().catch(() => {});
+    }
     const action = i.customId.slice(prefix.length + 1);
 
     if (action === "weaken") {
@@ -209,66 +214,74 @@ async function handleHunt(message) {
       await i.update({
         embeds: [buildEncounterEmbed(`⚔️ **${getSpecies(partner.dexId)?.name}** đã làm **${species.name}** yếu đi! Tỉ lệ bắt tăng mạnh!`)],
         components: [buildButtons()],
-      });
+      }).catch(() => {});
       return;
     }
 
     const ball = BALLS[action];
     if (!ball || (trainer.balls[action] || 0) <= 0) {
-      return i.reply({ content: "❌ Bạn không còn loại bóng này!", flags: 64 });
+      return i.reply({ content: "❌ Bạn không còn loại bóng này!", flags: 64 }).catch(() => {});
     }
 
-    trainer.balls[action] -= 1;
-    const hpBonus = 2 - wildHpRatio;
-    const chance = action === "masterball" ? 1.0 : Math.min(0.95, species.catchRate * ball.mult * hpBonus);
-    const caught = Math.random() <= chance;
+    huntBusy = true;
+    await i.deferUpdate().catch(() => {});
 
-    if (caught) {
-      const newPkm = createPokemonInstance(species.id, wildLevel, shiny, iv);
-      trainer.pokemon.push(newPkm);
-      const isNewDex = !trainer.pokedex.includes(species.id);
-      if (isNewDex) trainer.pokedex.push(species.id);
+    try {
+      trainer.balls[action] -= 1;
+      const hpBonus = 2 - wildHpRatio;
+      const chance = action === "masterball" ? 1.0 : Math.min(0.95, species.catchRate * ball.mult * hpBonus);
+      const caught = Math.random() <= chance;
 
-      const xpRes = addPokemonXp(trainer, partner, 20 + wildLevel);
-      await saveTrainer(trainer);
-      await addBalance(userId, 20);
-      await trackStat(userId, "gamesPlayed", 1);
+      if (caught) {
+        const newPkm = createPokemonInstance(species.id, wildLevel, shiny, iv);
+        trainer.pokemon.push(newPkm);
+        const isNewDex = !trainer.pokedex.includes(species.id);
+        if (isNewDex) trainer.pokedex.push(species.id);
 
-      let extra = "";
-      if (isNewDex) extra += "\n📖 **Đã mở khóa mục Pokédex mới!**";
-      if (xpRes.leveledUp) extra += `\n⬆️ Đồng hành tăng lên **Lv.${partner.level}**!`;
-      if (xpRes.evolvedTo) extra += `\n🌟 **${xpRes.evolvedFrom} đã tiến hóa thành ${xpRes.evolvedTo}!**`;
+        const xpRes = addPokemonXp(trainer, partner, 20 + wildLevel);
+        await saveTrainer(trainer);
+        await addBalance(userId, 20);
+        await trackStat(userId, "gamesPlayed", 1);
 
-      const winEmbed = new EmbedBuilder()
-        .setColor(0x22c55e)
-        .setTitle(`🎉 BẮT THÀNH CÔNG ${shiny ? "✨ SHINY " : ""}${species.name}!`)
-        .setDescription(
-          `Đã dùng **${ball.name}**!\n` +
-            `• Cấp: **Lv.${wildLevel}** | IV: **${iv}/31**\n` +
-            `• Phần thưởng: **+20 Xu**${extra}`
-        )
-        .setThumbnail(ball.img)
-        .setImage(getSpriteUrl(species.id, shiny));
+        let extra = "";
+        if (isNewDex) extra += "\n📖 **Đã mở khóa mục Pokédex mới!**";
+        if (xpRes.leveledUp) extra += `\n⬆️ Đồng hành tăng lên **Lv.${partner.level}**!`;
+        if (xpRes.evolvedTo) extra += `\n🌟 **${xpRes.evolvedFrom} đã tiến hóa thành ${xpRes.evolvedTo}!**`;
 
-      await i.update({ embeds: [winEmbed], components: [] });
-      collector.stop("caught");
-    } else {
-      await saveTrainer(trainer);
-      const escaped = Math.random() < 0.28;
-      if (escaped) {
-        const escEmbed = new EmbedBuilder()
-          .setColor(0xef4444)
-          .setTitle(`💨 ${species.name} đã thoát khỏi ${ball.name} và chạy mất!`)
+        const winEmbed = new EmbedBuilder()
+          .setColor(0x22c55e)
+          .setTitle(`🎉 BẮT THÀNH CÔNG ${shiny ? "✨ SHINY " : ""}${species.name}!`)
+          .setDescription(
+            `Đã dùng **${ball.name}**!\n` +
+              `• Cấp: **Lv.${wildLevel}** | IV: **${iv}/31**\n` +
+              `• Phần thưởng: **+20 Xu**${extra}`
+          )
           .setThumbnail(ball.img)
           .setImage(getSpriteUrl(species.id, shiny));
-        await i.update({ embeds: [escEmbed], components: [] });
-        collector.stop("escaped");
+
+        await i.editReply({ embeds: [winEmbed], components: [] }).catch(() => msg.edit({ embeds: [winEmbed], components: [] }).catch(() => {}));
+        collector.stop("caught");
       } else {
-        await i.update({
-          embeds: [buildEncounterEmbed(`💥 **${species.name}** bật ra khỏi **${ball.name}**! Hãy thử ném lại hoặc đánh yếu nó!`, ball.img)],
-          components: [buildButtons()],
-        });
+        await saveTrainer(trainer);
+        const escaped = Math.random() < 0.28;
+        if (escaped) {
+          const escEmbed = new EmbedBuilder()
+            .setColor(0xef4444)
+            .setTitle(`💨 ${species.name} đã thoát khỏi ${ball.name} và chạy mất!`)
+            .setThumbnail(ball.img)
+            .setImage(getSpriteUrl(species.id, shiny));
+          await i.editReply({ embeds: [escEmbed], components: [] }).catch(() => msg.edit({ embeds: [escEmbed], components: [] }).catch(() => {}));
+          collector.stop("escaped");
+        } else {
+          const retryPayload = {
+            embeds: [buildEncounterEmbed(`💥 **${species.name}** bật ra khỏi **${ball.name}**! Hãy thử ném lại hoặc đánh yếu nó!`, ball.img)],
+            components: [buildButtons()],
+          };
+          await i.editReply(retryPayload).catch(() => msg.edit(retryPayload).catch(() => {}));
+        }
       }
+    } finally {
+      huntBusy = false;
     }
   });
 
@@ -387,17 +400,20 @@ async function handleBag(message) {
 
     if (action === "select") {
       currentUid = i.values[0];
-      return i.update({ embeds: [buildBagEmbed()], components: buildComponents() });
+      return i.update({ embeds: [buildBagEmbed()], components: buildComponents() }).catch(() => {});
     }
     if (action === "partner") {
+      await i.deferUpdate().catch(() => {});
       trainer.partnerUid = currentUid;
       await saveTrainer(trainer);
-      return i.update({ content: "⭐ Đã đổi Pokémon đồng hành!", embeds: [buildBagEmbed()], components: buildComponents() });
+      const payload = { content: "⭐ Đã đổi Pokémon đồng hành!", embeds: [buildBagEmbed()], components: buildComponents() };
+      return i.editReply(payload).catch(() => msg.edit(payload).catch(() => {}));
     }
     if (action === "candy" && chosen) {
       if ((trainer.items.rare_candy || 0) <= 0) {
-        return i.reply({ content: "❌ Bạn không có Rare Candy!", flags: 64 });
+        return i.reply({ content: "❌ Bạn không có Rare Candy!", flags: 64 }).catch(() => {});
       }
+      await i.deferUpdate().catch(() => {});
       trainer.items.rare_candy -= 1;
       const req = xpForNextLevel(chosen.level);
       const res = addPokemonXp(trainer, chosen, req);
@@ -406,29 +422,33 @@ async function handleBag(message) {
       const note = res.evolvedTo
         ? `🌟 **${res.evolvedFrom} đã tiến hóa thành ${res.evolvedTo} (Lv.${chosen.level})!**`
         : `🍬 **${sp?.name}** đã tăng lên **Lv.${chosen.level}**!`;
-      return i.update({ content: note, embeds: [buildBagEmbed()], components: buildComponents() });
+      const payload = { content: note, embeds: [buildBagEmbed()], components: buildComponents() };
+      return i.editReply(payload).catch(() => msg.edit(payload).catch(() => {}));
     }
     if (action === "mega" && chosen) {
       const megaId = canMegaEvolve(chosen.dexId);
       if (!megaId || (trainer.items.mega_stone || 0) <= 0) {
-        return i.reply({ content: "❌ Không đủ Mega Stone hoặc Pokémon này chưa hỗ trợ Mega!", flags: 64 });
+        return i.reply({ content: "❌ Không đủ Mega Stone hoặc Pokémon này chưa hỗ trợ Mega!", flags: 64 }).catch(() => {});
       }
+      await i.deferUpdate().catch(() => {});
       const oldName = getSpecies(chosen.dexId)?.name;
       const newSp = getSpecies(megaId);
       trainer.items.mega_stone -= 1;
       chosen.dexId = megaId;
       if (!trainer.pokedex.includes(megaId)) trainer.pokedex.push(megaId);
       await saveTrainer(trainer);
-      return i.update({
+      const payload = {
         content: `💎🔥 **${oldName} đã TIẾN HÓA MEGA thành ${newSp?.name}!**`,
         embeds: [buildBagEmbed()],
         components: buildComponents(),
-      });
+      };
+      return i.editReply(payload).catch(() => msg.edit(payload).catch(() => {}));
     }
     if (action === "release" && chosen) {
       if (trainer.pokemon.length <= 1) {
-        return i.reply({ content: "❌ Phải giữ lại ít nhất 1 Pokémon!", flags: 64 });
+        return i.reply({ content: "❌ Phải giữ lại ít nhất 1 Pokémon!", flags: 64 }).catch(() => {});
       }
+      await i.deferUpdate().catch(() => {});
       const idx = trainer.pokemon.findIndex((p) => p.uid === currentUid);
       const removed = trainer.pokemon.splice(idx, 1)[0];
       if (trainer.partnerUid === removed.uid) trainer.partnerUid = trainer.pokemon[0].uid;
@@ -436,11 +456,12 @@ async function handleBag(message) {
       await saveTrainer(trainer);
       await addBalance(userId, 30);
       const sp = getSpecies(removed.dexId);
-      return i.update({
+      const payload = {
         content: `🕊️ Đã phóng thích **${sp?.name}** và nhận **+30 Xu**!`,
         embeds: [buildBagEmbed()],
         components: buildComponents(),
-      });
+      };
+      return i.editReply(payload).catch(() => msg.edit(payload).catch(() => {}));
     }
   });
 
@@ -518,16 +539,17 @@ async function handleShop(message, args) {
     const key = i.customId.slice(prefix.length + 1);
     const prod = allProducts[key];
     if (!prod) return;
+    await i.deferReply({ flags: 64 }).catch(() => {});
     const curBal = await getBalance(userId);
     if (curBal < prod.price) {
-      return i.reply({ content: `❌ Không đủ **${prod.price} Xu** (hiện có ${curBal} Xu).`, flags: 64 });
+      return i.editReply({ content: `❌ Không đủ **${prod.price} Xu** (hiện có ${curBal} Xu).` }).catch(() => {});
     }
     const trainer = await getTrainer(userId);
     await addBalance(userId, -prod.price);
     if (BALLS[key]) trainer.balls[key] = (trainer.balls[key] || 0) + 1;
     else trainer.items[key] = (trainer.items[key] || 0) + 1;
     await saveTrainer(trainer);
-    await i.reply({ content: `✅ Đã mua **1x ${prod.name}** (-${prod.price} Xu)!`, flags: 64 });
+    await i.editReply({ content: `✅ Đã mua **1x ${prod.name}** (-${prod.price} Xu)!` }).catch(() => {});
   });
 
   collector.on("end", () => msg.edit({ components: [] }).catch(() => {}));
