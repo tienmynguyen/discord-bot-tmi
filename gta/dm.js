@@ -136,7 +136,9 @@ async function startAdventure(setting, partyChars) {
 
 async function processTurn(campaign, actorChar, actionText, partyChars) {
   const statInfo = detectActionStat(actionText, actorChar);
-  const rollRes = rollDice(20, statInfo.val);
+  const mod = Math.floor(((statInfo.val || 10) - 10) / 2);
+  const expr = mod >= 0 ? `1d20+${mod}` : `1d20${mod}`;
+  const rollRes = rollDice(expr);
 
   const partySummary = partyChars
     .map((c) => `${c.name}(HP ${c.hp}/${c.maxHp}, Giáp ${c.armor}, Truy nã ${c.wanted}★)`)
@@ -144,7 +146,7 @@ async function processTurn(campaign, actorChar, actionText, partyChars) {
 
   const turnPrompt = `[Lượt của ${actorChar.name} - ${actorChar.bgName} Lv.${actorChar.level}]
 Hành động: "${actionText}"
-Kiểm tra chỉ số ${statInfo.label}: Roll d20 = ${rollRes.rolls[0]} + mod(${rollRes.modifier >= 0 ? "+" : ""}${rollRes.modifier}) = ${rollRes.total}${rollRes.isCritSuccess ? " (NATURAL 20 - THÀNH CÔNG NGOẠN MỤC!)" : ""}${rollRes.isCritFail ? " (NATURAL 1 - THẤT BẠI THẢM HẠI!)" : ""}
+Kiểm tra chỉ số ${statInfo.label}: Roll d20 = ${rollRes.rolls[0]} + mod(${rollRes.modifier >= 0 ? "+" : ""}${rollRes.modifier}) = ${rollRes.total}${rollRes.isCrit20 ? " (NATURAL 20 - THÀNH CÔNG NGOẠN MỤC!)" : ""}${rollRes.isCritFail1 ? " (NATURAL 1 - THẤT BẠI THẢM HẠI!)" : ""}
 Trạng thái nhóm: ${partySummary}
 
 Hãy kể diễn biến tiếp theo theo kết quả roll này và cập nhật effects + 3 choices tiếp theo.`;

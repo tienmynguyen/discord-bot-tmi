@@ -242,7 +242,7 @@ async function runCampaignLoop(client, channel, campaign, initialDm = null, init
 
         const eff = turnRes.dm.effects;
         const r = turnRes.rollInfo;
-        const critTag = r.isCritSuccess ? " 🌟 **NATURAL 20!**" : r.isCritFail ? " 💀 **NATURAL 1!**" : "";
+        const critTag = r.isCrit20 ? " 🌟 **NATURAL 20!**" : r.isCritFail1 ? " 💀 **NATURAL 1!**" : "";
         const rewardParts = [];
         if (eff.hpDelta !== 0) rewardParts.push(`❤️ ${eff.hpDelta > 0 ? "+" : ""}${eff.hpDelta} HP`);
         if (eff.armorDelta !== 0) rewardParts.push(`🛡️ ${eff.armorDelta > 0 ? "+" : ""}${eff.armorDelta} Giáp`);
