@@ -24,6 +24,7 @@ const {
   calcStats,
   canMegaEvolve,
   createPokemonInstance,
+  getBattleTeam,
   getPartner,
   getPokeRankTitle,
   getTopTrainers,
@@ -42,11 +43,12 @@ function formatTypes(types) {
   return types.map((t) => `${TYPE_EMOJI[t] || ""} ${t}`).join(" / ");
 }
 
-function formatPokemonLine(pkm, idx, partnerUid) {
+function formatPokemonLine(pkm, idx, partnerUid, teamUids = []) {
   const sp = getSpecies(pkm.dexId);
   const star = pkm.uid === partnerUid ? "⭐ " : "";
+  const inTeam = teamUids.includes(pkm.uid) ? " `[3v3]`" : "";
   const shiny = pkm.shiny ? "✨ " : "";
-  return `${star}${shiny}**#${idx + 1} ${sp?.name || pkm.dexId}** — Lv.${pkm.level} (IV ${pkm.iv}/31)`;
+  return `${star}${shiny}**#${idx + 1} ${sp?.name || pkm.dexId}** — Lv.${pkm.level} (IV ${pkm.iv}/31)${inTeam}`;
 }
 
 async function handleStart(message) {
@@ -308,9 +310,11 @@ async function handleBag(message) {
     const reqXp = xpForNextLevel(chosen.level);
     const megaId = canMegaEvolve(sp.id);
 
+    const activeTeam = getBattleTeam(trainer);
+    const activeTeamUids = activeTeam.map((x) => x.uid);
     const listText = trainer.pokemon
       .slice(0, 15)
-      .map((p, idx) => formatPokemonLine(p, idx, trainer.partnerUid))
+      .map((p, idx) => formatPokemonLine(p, idx, trainer.partnerUid, activeTeamUids))
       .join("\n");
 
     return new EmbedBuilder()
@@ -366,6 +370,11 @@ async function handleBag(message) {
         .setStyle(ButtonStyle.Primary)
         .setDisabled(currentUid === trainer.partnerUid),
       new ButtonBuilder()
+        .setCustomId(`${prefix}_squad`)
+        .setLabel((trainer.teamUids || []).includes(currentUid) ? "Rời đội 3v3" : "Vào đội 3v3")
+        .setEmoji("🧩")
+        .setStyle(ButtonStyle.Secondary),
+      new ButtonBuilder()
         .setCustomId(`${prefix}_candy`)
         .setLabel(`Rare Candy (${trainer.items.rare_candy})`)
         .setEmoji("🍬")
@@ -407,6 +416,23 @@ async function handleBag(message) {
       trainer.partnerUid = currentUid;
       await saveTrainer(trainer);
       const payload = { content: "⭐ Đã đổi Pokémon đồng hành!", embeds: [buildBagEmbed()], components: buildComponents() };
+      return i.editReply(payload).catch(() => msg.edit(payload).catch(() => {}));
+    }
+    if (action === "squad") {
+      await i.deferUpdate().catch(() => {});
+      trainer.teamUids = trainer.teamUids || [];
+      const existsIdx = trainer.teamUids.indexOf(currentUid);
+      let note = "";
+      if (existsIdx >= 0) {
+        trainer.teamUids.splice(existsIdx, 1);
+        note = "🧩 Đã đưa Pokémon này ra khỏi danh sách chọn 3v3.";
+      } else {
+        if (trainer.teamUids.length >= 3) trainer.teamUids.shift();
+        trainer.teamUids.push(currentUid);
+        note = `🧩 Đã thêm vào đội hình 3v3 (${trainer.teamUids.length}/3)!`;
+      }
+      await saveTrainer(trainer);
+      const payload = { content: note, embeds: [buildBagEmbed()], components: buildComponents() };
       return i.editReply(payload).catch(() => msg.edit(payload).catch(() => {}));
     }
     if (action === "candy" && chosen) {
@@ -555,6 +581,12 @@ async function handleShop(message, args) {
   collector.on("end", () => msg.edit({ components: [] }).catch(() => {}));
 }
 
+function teamDots(team, activeIdx) {
+  return team
+    .map((f, idx) => (f.hp <= 0 ? "💀" : idx === activeIdx ? "🔵" : "🟢"))
+    .join(" ");
+}
+
 async function handleBattlePve(message) {
   const userId = message.author.id;
   if (activeBattles.has(userId)) {
@@ -567,30 +599,39 @@ async function handleBattlePve(message) {
 
   activeBattles.add(userId);
   try {
-    const partner = getPartner(trainer);
+    const teamInsts = getBattleTeam(trainer);
     const gymIdx = Math.min(trainer.badges || 0, GYM_LEADERS.length - 1);
     const gym = GYM_LEADERS[gymIdx];
-    const enemyInst = createPokemonInstance(gym.dexId, gym.level, false, 22);
 
-    const playerF = createFighter(partner, message.author.username);
-    const enemyF = createFighter(enemyInst, gym.name);
-    let logs = [`🏟️ **${gym.name}** tung ra **${enemyF.name}** (Lv.${enemyF.level})!`];
+    const playerTeam = teamInsts.map((inst) => createFighter(inst, message.author.username));
+    const enemyTeam = gym.team.map((slot) =>
+      createFighter(createPokemonInstance(slot.dexId, slot.level, false, 22), gym.name)
+    );
+    let pIdx = 0;
+    let eIdx = 0;
+    let logs = [`🏟️ **${gym.name}** tung ra **${enemyTeam[0].name}** (Lv.${enemyTeam[0].level})! (${enemyTeam.length}v${playerTeam.length})`];
     let potionsUsed = 0;
 
     const prefix = `pkpve_${userId}_${Date.now()}`;
-    const buildBattleEmbed = (ended = false, won = false) =>
-      new EmbedBuilder()
+    const buildBattleEmbed = (ended = false, won = false) => {
+      const playerF = playerTeam[pIdx];
+      const enemyF = enemyTeam[eIdx];
+      return new EmbedBuilder()
         .setColor(ended ? (won ? 0x22c55e : 0xef4444) : 0x3b82f6)
-        .setTitle(`⚔️ KHIÊU CHIẾN GYM — ${gym.name}`)
+        .setTitle(`⚔️ KHIÊU CHIẾN GYM ${playerTeam.length}v${enemyTeam.length} — ${gym.name}`)
         .setDescription(
-          `👤 **${playerF.name}** (Lv.${playerF.level} • ${formatTypes(playerF.types)})\n${renderHpBar(playerF.hp, playerF.maxHp)}\n\n` +
-            `🤖 **${enemyF.name}** (Lv.${enemyF.level} • ${formatTypes(enemyF.types)})\n${renderHpBar(enemyF.hp, enemyF.maxHp)}\n\n` +
+          `👤 **Đội bạn:** ${teamDots(playerTeam, pIdx)}\n` +
+            `🔹 **${playerF.name}** (Lv.${playerF.level} • ${formatTypes(playerF.types)})\n${renderHpBar(playerF.hp, playerF.maxHp)}\n\n` +
+            `🤖 **Đội Gym:** ${teamDots(enemyTeam, eIdx)}\n` +
+            `🔸 **${enemyF.name}** (Lv.${enemyF.level} • ${formatTypes(enemyF.types)})\n${renderHpBar(enemyF.hp, enemyF.maxHp)}\n\n` +
             `📜 **Diễn biến:**\n${logs.slice(-4).join("\n")}`
         )
         .setThumbnail(playerF.aniBack)
         .setImage(enemyF.ani);
+    };
 
     const buildRows = () => {
+      const playerF = playerTeam[pIdx];
       const row1 = new ActionRowBuilder();
       playerF.moves.forEach((m, idx) => {
         row1.addComponents(
@@ -610,7 +651,27 @@ async function handleBattlePve(message) {
           .setDisabled((trainer.items.hyper_potion || 0) <= 0 || potionsUsed >= 2 || playerF.hp >= playerF.maxHp),
         new ButtonBuilder().setCustomId(`${prefix}_run`).setLabel("Rút lui").setEmoji("🏃").setStyle(ButtonStyle.Secondary)
       );
-      return [row1, row2];
+
+      const rows = [row1, row2];
+      const switchOpts = playerTeam
+        .map((f, idx) => ({ f, idx }))
+        .filter((x) => x.idx !== pIdx && x.f.hp > 0)
+        .map((x) => ({
+          label: `🔄 Đổi sang ${x.f.name} (Lv.${x.f.level})`,
+          description: `HP ${x.f.hp}/${x.f.maxHp} • ${x.f.types.join("/")}`,
+          value: String(x.idx),
+        }));
+      if (switchOpts.length > 0) {
+        rows.push(
+          new ActionRowBuilder().addComponents(
+            new StringSelectMenuBuilder()
+              .setCustomId(`${prefix}_switch`)
+              .setPlaceholder("🔄 Đổi Pokémon khác (tốn 1 lượt)...")
+              .addOptions(switchOpts)
+          )
+        );
+      }
+      return rows;
     };
 
     const msg = await message.reply({ embeds: [buildBattleEmbed()], components: buildRows() });
@@ -618,20 +679,34 @@ async function handleBattlePve(message) {
     const outcome = await new Promise((resolve) => {
       const collector = msg.createMessageComponentCollector({
         filter: (i) => i.user.id === userId && i.customId.startsWith(prefix),
-        time: 75000,
+        time: 120000,
       });
 
       collector.on("collect", async (i) => {
         const rest = i.customId.slice(prefix.length + 1);
         if (rest === "run") {
-          await i.update({ content: "🏃 Bạn đã rút lui khỏi trận đấu Gym.", components: [] });
+          await i.update({ content: "🏃 Bạn đã rút lui khỏi trận đấu Gym.", components: [] }).catch(() => {});
           collector.stop("run");
           return resolve("run");
         }
 
-        if (rest === "potion") {
+        let playerF = playerTeam[pIdx];
+        let enemyF = enemyTeam[eIdx];
+
+        if (rest === "switch") {
+          const nextIdx = Number(i.values[0]);
+          if (!playerTeam[nextIdx] || playerTeam[nextIdx].hp <= 0) {
+            return i.reply({ content: "❌ Pokémon này đã gục!", flags: 64 }).catch(() => {});
+          }
+          pIdx = nextIdx;
+          playerF = playerTeam[pIdx];
+          logs.push(`🔄 Bạn thu hồi và tung ra **${playerF.name}**!`);
+          const eMove = enemyF.moves[Math.floor(Math.random() * enemyF.moves.length)];
+          const eRes = executeAttack(enemyF, playerF, eMove);
+          logs.push(eRes.log);
+        } else if (rest === "potion") {
           if ((trainer.items.hyper_potion || 0) <= 0 || potionsUsed >= 2) {
-            return i.reply({ content: "❌ Không thể dùng thêm Hyper Potion!", flags: 64 });
+            return i.reply({ content: "❌ Không thể dùng thêm Hyper Potion!", flags: 64 }).catch(() => {});
           }
           trainer.items.hyper_potion -= 1;
           potionsUsed += 1;
@@ -641,44 +716,55 @@ async function handleBattlePve(message) {
           const eMove = enemyF.moves[Math.floor(Math.random() * enemyF.moves.length)];
           const eRes = executeAttack(enemyF, playerF, eMove);
           logs.push(eRes.log);
+        } else {
+          const moveIdx = Number(rest.split("_")[1]);
+          const pMove = playerF.moves[moveIdx] || playerF.moves[0];
+          const eMove = enemyF.moves[Math.floor(Math.random() * enemyF.moves.length)];
 
-          if (playerF.hp <= 0) {
-            await i.update({ embeds: [buildBattleEmbed(true, false)], components: [] });
+          const turnOrder =
+            playerF.stats.spd >= enemyF.stats.spd
+              ? [
+                  { a: playerF, d: enemyF, m: pMove },
+                  { a: enemyF, d: playerF, m: eMove },
+                ]
+              : [
+                  { a: enemyF, d: playerF, m: eMove },
+                  { a: playerF, d: enemyF, m: pMove },
+                ];
+
+          for (const step of turnOrder) {
+            if (step.a.hp <= 0 || step.d.hp <= 0) break;
+            const res = executeAttack(step.a, step.d, step.m);
+            logs.push(res.log);
+          }
+        }
+
+        // Handle KO & auto-advance next alive Pokemon
+        if (enemyF.hp <= 0) {
+          logs.push(`💥 **${enemyF.name}** đã bị hạ gục!`);
+          const nextEnemy = enemyTeam.findIndex((f) => f.hp > 0);
+          if (nextEnemy < 0) {
+            await i.update({ embeds: [buildBattleEmbed(true, true)], components: [] }).catch(() => {});
+            collector.stop("finished");
+            return resolve("win");
+          }
+          eIdx = nextEnemy;
+          logs.push(`🏟️ **${gym.name}** tung ra **${enemyTeam[eIdx].name}** (Lv.${enemyTeam[eIdx].level})!`);
+        }
+
+        if (playerF.hp <= 0) {
+          logs.push(`💀 **${playerF.name}** đã gục ngã!`);
+          const nextPlayer = playerTeam.findIndex((f) => f.hp > 0);
+          if (nextPlayer < 0) {
+            await i.update({ embeds: [buildBattleEmbed(true, false)], components: [] }).catch(() => {});
             collector.stop("finished");
             return resolve("lose");
           }
-          return i.update({ embeds: [buildBattleEmbed()], components: buildRows() });
+          pIdx = nextPlayer;
+          logs.push(`🔄 Bạn tung ra **${playerTeam[pIdx].name}** (Lv.${playerTeam[pIdx].level})!`);
         }
 
-        const moveIdx = Number(rest.split("_")[1]);
-        const pMove = playerF.moves[moveIdx] || playerF.moves[0];
-        const eMove = enemyF.moves[Math.floor(Math.random() * enemyF.moves.length)];
-
-        const turnOrder =
-          playerF.stats.spd >= enemyF.stats.spd
-            ? [
-                { a: playerF, d: enemyF, m: pMove },
-                { a: enemyF, d: playerF, m: eMove },
-              ]
-            : [
-                { a: enemyF, d: playerF, m: eMove },
-                { a: playerF, d: enemyF, m: pMove },
-              ];
-
-        for (const step of turnOrder) {
-          if (step.a.hp <= 0 || step.d.hp <= 0) break;
-          const res = executeAttack(step.a, step.d, step.m);
-          logs.push(res.log);
-        }
-
-        if (enemyF.hp <= 0 || playerF.hp <= 0) {
-          const won = enemyF.hp <= 0;
-          await i.update({ embeds: [buildBattleEmbed(true, won)], components: [] });
-          collector.stop("finished");
-          return resolve(won ? "win" : "lose");
-        }
-
-        await i.update({ embeds: [buildBattleEmbed()], components: buildRows() });
+        await i.update({ embeds: [buildBattleEmbed()], components: buildRows() }).catch(() => {});
       });
 
       collector.on("end", (_, reason) => {
@@ -691,23 +777,27 @@ async function handleBattlePve(message) {
       if (firstBadge) trainer.badges = gymIdx + 1;
       trainer.wins += 1;
       trainer.elo += 15;
-      const xpRes = addPokemonXp(trainer, partner, gym.rewardXp);
+      const evoNotes = [];
+      const perMonXp = Math.max(25, Math.round(gym.rewardXp / teamInsts.length));
+      for (const inst of teamInsts) {
+        const xpRes = addPokemonXp(trainer, inst, perMonXp);
+        if (xpRes.evolvedTo) evoNotes.push(`🌟 **${xpRes.evolvedFrom} đã tiến hóa thành ${xpRes.evolvedTo}!**`);
+      }
       await saveTrainer(trainer);
       await addBalance(userId, gym.rewardXu);
       await trackStat(userId, "gamesPlayed", 1);
       await trackStat(userId, "gamesWon", 1);
 
-      let note = `🏆 **CHIẾN THẮNG ${gym.name}!**\n• Nhận: **+${gym.rewardXu} Xu**, **+${gym.rewardXp} XP**, **+15 Elo**`;
+      let note = `🏆 **CHIẾN THẮNG ${gym.name}!**\n• Nhận: **+${gym.rewardXu} Xu**, **+${gym.rewardXp} XP** (chia đều đội hình), **+15 Elo**`;
       if (firstBadge) note += `\n🎖️ Mở khóa **${gym.badge}** (${trainer.badges}/${GYM_LEADERS.length})!`;
-      if (xpRes.leveledUp) note += `\n⬆️ **${playerF.rawName}** lên **Lv.${partner.level}**!`;
-      if (xpRes.evolvedTo) note += `\n🌟 **${xpRes.evolvedFrom} đã tiến hóa thành ${xpRes.evolvedTo}!**`;
+      if (evoNotes.length) note += `\n${evoNotes.join("\n")}`;
       await msg.edit({ content: note });
     } else if (outcome === "lose") {
       trainer.losses += 1;
       trainer.elo = Math.max(600, trainer.elo - 8);
-      addPokemonXp(trainer, partner, Math.round(gym.rewardXp * 0.25));
+      addPokemonXp(trainer, teamInsts[0], Math.round(gym.rewardXp * 0.25));
       await saveTrainer(trainer);
-      await msg.edit({ content: `💥 Bạn đã thất bại trước **${gym.name}**! Hãy dùng Rare Candy hoặc đi săn để mạnh hơn.` });
+      await msg.edit({ content: `💥 Cả đội đã thất bại trước **${gym.name}**! Hãy dùng Rare Candy hoặc săn thêm Pokémon để đủ đội 3v3 mạnh mẽ.` });
     } else {
       await saveTrainer(trainer);
     }
@@ -781,22 +871,26 @@ async function handlePvp(message, targetUser, betAmount = 0) {
   }
 
   try {
-    const f1 = createFighter(getPartner(t1), message.author.username);
-    const f2 = createFighter(getPartner(t2), targetUser.username);
-    const logs = [`⚔️ Trận đấu PvP bắt đầu: **${f1.name}** vs **${f2.name}**!`];
+    const team1 = getBattleTeam(t1).map((inst) => createFighter(inst, message.author.username));
+    const team2 = getBattleTeam(t2).map((inst) => createFighter(inst, targetUser.username));
+    let i1 = 0;
+    let i2 = 0;
+    const logs = [`⚔️ Trận đấu PvP ${team1.length}v${team2.length}: **${team1[0].name}** vs **${team2[0].name}**!`];
 
-    let turnOwner = f1.stats.spd >= f2.stats.spd ? p1Id : p2Id;
+    let turnOwner = team1[0].stats.spd >= team2[0].stats.spd ? p1Id : p2Id;
     const prefix = `pkpvp_${p1Id}_${Date.now()}`;
 
     const buildPvpEmbed = () => {
+      const f1 = team1[i1];
+      const f2 = team2[i2];
       const activeF = turnOwner === p1Id ? f1 : f2;
       const waitF = turnOwner === p1Id ? f2 : f1;
       return new EmbedBuilder()
         .setColor(0x8b5cf6)
-        .setTitle(`⚔️ POKÉMON PvP: ${message.author.username} vs ${targetUser.username}`)
+        .setTitle(`⚔️ POKÉMON PvP ${team1.length}v${team2.length}: ${message.author.username} vs ${targetUser.username}`)
         .setDescription(
-          `👤 **${f1.ownerName}** — **${f1.name}** (Lv.${f1.level})\n${renderHpBar(f1.hp, f1.maxHp)}\n\n` +
-            `👤 **${f2.ownerName}** — **${f2.name}** (Lv.${f2.level})\n${renderHpBar(f2.hp, f2.maxHp)}\n\n` +
+          `👤 **${f1.ownerName}** ${teamDots(team1, i1)} — **${f1.name}** (Lv.${f1.level})\n${renderHpBar(f1.hp, f1.maxHp)}\n\n` +
+            `👤 **${f2.ownerName}** ${teamDots(team2, i2)} — **${f2.name}** (Lv.${f2.level})\n${renderHpBar(f2.hp, f2.maxHp)}\n\n` +
             `🎯 **Lượt của:** <@${turnOwner}>\n\n` +
             `📜 **Diễn biến:**\n${logs.slice(-4).join("\n")}`
         )
@@ -804,11 +898,13 @@ async function handlePvp(message, targetUser, betAmount = 0) {
         .setImage(waitF.ani);
     };
 
-    const buildPvpRow = () => {
-      const activeFighter = turnOwner === p1Id ? f1 : f2;
-      const row = new ActionRowBuilder();
+    const buildPvpRows = () => {
+      const activeTeam = turnOwner === p1Id ? team1 : team2;
+      const activeIdx = turnOwner === p1Id ? i1 : i2;
+      const activeFighter = activeTeam[activeIdx];
+      const row1 = new ActionRowBuilder();
       activeFighter.moves.forEach((m, idx) => {
-        row.addComponents(
+        row1.addComponents(
           new ButtonBuilder()
             .setCustomId(`${prefix}_m_${idx}`)
             .setLabel(`${m.name} (${m.power})`)
@@ -816,37 +912,76 @@ async function handlePvp(message, targetUser, betAmount = 0) {
             .setStyle(ButtonStyle.Primary)
         );
       });
-      return row;
+      const rows = [row1];
+      const switchOpts = activeTeam
+        .map((f, idx) => ({ f, idx }))
+        .filter((x) => x.idx !== activeIdx && x.f.hp > 0)
+        .map((x) => ({
+          label: `🔄 Đổi sang ${x.f.name} (Lv.${x.f.level})`,
+          description: `HP ${x.f.hp}/${x.f.maxHp}`,
+          value: String(x.idx),
+        }));
+      if (switchOpts.length > 0) {
+        rows.push(
+          new ActionRowBuilder().addComponents(
+            new StringSelectMenuBuilder()
+              .setCustomId(`${prefix}_switch`)
+              .setPlaceholder("🔄 Đổi Pokémon khác (tốn 1 lượt)...")
+              .addOptions(switchOpts)
+          )
+        );
+      }
+      return rows;
     };
 
-    await msg.edit({ content: null, embeds: [buildPvpEmbed()], components: [buildPvpRow()] });
+    await msg.edit({ content: null, embeds: [buildPvpEmbed()], components: buildPvpRows() });
 
     const winnerId = await new Promise((resolve) => {
       const col = msg.createMessageComponentCollector({
         filter: (i) => i.customId.startsWith(prefix) && (i.user.id === p1Id || i.user.id === p2Id),
-        time: 90000,
+        time: 120000,
       });
 
       col.on("collect", async (i) => {
         if (i.user.id !== turnOwner) {
-          return i.reply({ content: "⏳ Chưa tới lượt của bạn!", flags: 64 });
+          return i.reply({ content: "⏳ Chưa tới lượt của bạn!", flags: 64 }).catch(() => {});
         }
-        const moveIdx = Number(i.customId.split("_").pop());
-        const attacker = turnOwner === p1Id ? f1 : f2;
-        const defender = turnOwner === p1Id ? f2 : f1;
-        const move = attacker.moves[moveIdx] || attacker.moves[0];
+        const rest = i.customId.slice(prefix.length + 1);
+        if (rest === "switch") {
+          const nextIdx = Number(i.values[0]);
+          if (turnOwner === p1Id) {
+            i1 = nextIdx;
+            logs.push(`🔄 **${message.author.username}** đổi sang **${team1[i1].name}**!`);
+          } else {
+            i2 = nextIdx;
+            logs.push(`🔄 **${targetUser.username}** đổi sang **${team2[i2].name}**!`);
+          }
+        } else {
+          const moveIdx = Number(rest.split("_").pop());
+          const attacker = turnOwner === p1Id ? team1[i1] : team2[i2];
+          const defender = turnOwner === p1Id ? team2[i2] : team1[i1];
+          const move = attacker.moves[moveIdx] || attacker.moves[0];
 
-        const res = executeAttack(attacker, defender, move);
-        logs.push(res.log);
+          const res = executeAttack(attacker, defender, move);
+          logs.push(res.log);
 
-        if (defender.hp <= 0) {
-          await i.update({ embeds: [buildPvpEmbed()], components: [] });
-          col.stop("ko");
-          return resolve(turnOwner);
+          if (defender.hp <= 0) {
+            logs.push(`💀 **${defender.name}** đã gục ngã!`);
+            const defTeam = turnOwner === p1Id ? team2 : team1;
+            const nextDef = defTeam.findIndex((f) => f.hp > 0);
+            if (nextDef < 0) {
+              await i.update({ embeds: [buildPvpEmbed()], components: [] }).catch(() => {});
+              col.stop("ko");
+              return resolve(turnOwner);
+            }
+            if (turnOwner === p1Id) i2 = nextDef;
+            else i1 = nextDef;
+            logs.push(`🔄 Tung ra **${defTeam[nextDef].name}** (Lv.${defTeam[nextDef].level})!`);
+          }
         }
 
         turnOwner = turnOwner === p1Id ? p2Id : p1Id;
-        await i.update({ embeds: [buildPvpEmbed()], components: [buildPvpRow()] });
+        await i.update({ embeds: [buildPvpEmbed()], components: buildPvpRows() }).catch(() => {});
       });
 
       col.on("end", (_, reason) => {

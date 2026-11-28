@@ -42,6 +42,7 @@ function defaultTrainer(userId) {
       mega_stone: 0,
     },
     pokemon: [],
+    teamUids: [],
     pokedex: [],
     wins: 0,
     losses: 0,
@@ -80,6 +81,7 @@ async function saveTrainer(trainer) {
     balls: { ...base.balls, ...(trainer.balls || {}) },
     items: { ...base.items, ...(trainer.items || {}) },
     pokemon: trainer.pokemon || [],
+    teamUids: trainer.teamUids || [],
     pokedex: trainer.pokedex || [],
     wins: trainer.wins || 0,
     losses: trainer.losses || 0,
@@ -168,6 +170,36 @@ function getPartner(trainer) {
   return trainer.pokemon.find((p) => p.uid === trainer.partnerUid) || trainer.pokemon[0];
 }
 
+function getBattleTeam(trainer) {
+  if (!trainer.pokemon.length) return [];
+  const chosen = [];
+  const seen = new Set();
+
+  for (const uid of trainer.teamUids || []) {
+    const found = trainer.pokemon.find((p) => p.uid === uid);
+    if (found && !seen.has(found.uid)) {
+      chosen.push(found);
+      seen.add(found.uid);
+    }
+    if (chosen.length >= 3) break;
+  }
+
+  // Auto-fill with partner first, then strongest/remaining Pokemon up to 3
+  const partner = getPartner(trainer);
+  if (partner && !seen.has(partner.uid) && chosen.length < 3) {
+    chosen.unshift(partner);
+    seen.add(partner.uid);
+  }
+  for (const p of trainer.pokemon) {
+    if (chosen.length >= 3) break;
+    if (!seen.has(p.uid)) {
+      chosen.push(p);
+      seen.add(p.uid);
+    }
+  }
+  return chosen.slice(0, 3);
+}
+
 function getPokeRankTitle(elo = 1000) {
   if (elo >= 1500) return "👑 Nhà Vô Địch";
   if (elo >= 1300) return "🏆 Tứ Đại Thiên Vương";
@@ -202,6 +234,7 @@ module.exports = {
   addPokemonXp,
   canMegaEvolve,
   getPartner,
+  getBattleTeam,
   getPokeRankTitle,
   getTopTrainers,
 };

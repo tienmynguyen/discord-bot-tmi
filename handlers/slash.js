@@ -167,6 +167,22 @@ function buildSlashDefinitions() {
       .setDescription("Thách đấu Pokémon PvP (rút gọn của /poke pvp)")
       .addUserOption((o) => o.setName("user").setDescription("Đối thủ muốn thách đấu").setRequired(true))
       .addIntegerOption((o) => o.setName("bet").setDescription("Tiền cược Xu").setMinValue(0)),
+    new SlashCommandBuilder()
+      .setName("gta")
+      .setDescription("GTA 6: Leonida — Phiêu lưu cốt truyện AI Game Master (giống D&D)")
+      .addStringOption((o) =>
+        o
+          .setName("action")
+          .setDescription("Hành động muốn thực hiện")
+          .addChoices(
+            { name: "🌴 Bắt đầu / Chơi tiếp (start)", value: "start" },
+            { name: "👤 Tạo nhân vật mới (create)", value: "create" },
+            { name: "📋 Xem hồ sơ nhân vật (info)", value: "info" },
+            { name: "🛑 Kết thúc chiến dịch (stop)", value: "stop" },
+            { name: "❓ Hướng dẫn (help)", value: "help" }
+          )
+      )
+      .addStringOption((o) => o.setName("setting").setDescription("Bối cảnh tự chọn (dùng với start)")),
 
     // AI & Fun
     new SlashCommandBuilder()

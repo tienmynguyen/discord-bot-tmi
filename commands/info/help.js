@@ -60,6 +60,7 @@ const CATEGORIES = {
       { name: "miwordle", usage: "miwordle", aliases: "miwd", info: "Đoán từ tiếng Anh 5 chữ cái trong 6 lượt (+80 xu)." },
       { name: "mipoke", usage: "mipoke <start|daily|gift|top>", aliases: "mipokemon, mipkm", info: "Hệ thống Pokémon (78+ loài, GIF 3D & Tiến hóa Mega)." },
       { name: "miph / mipb / mipg", usage: "miph | mipb | mipg | mips | mipd | mipvp", aliases: "miphunt, mipbag, mipgym", info: "Lệnh rút gọn Pokémon: Săn (ph), Túi (pb), Gym (pg), Shop (ps), Dex (pd), PvP (pvp)." },
+      { name: "migta", usage: "migta <create|start|info|stop>", aliases: "migta6, mivice", info: "Nhập vai GTA 6: Leonida cùng AI Game Master & xúc xắc d20 (giống D&D)." },
     ],
   },
   ai: {

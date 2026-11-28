@@ -221,14 +221,94 @@ const POKEMON_LIST = [
 ];
 
 const GYM_LEADERS = [
-  { name: "Brock (Gym Đá)", badge: "🪨 Huy hiệu Đá", level: 12, dexId: 248, rewardXu: 80, rewardXp: 90 },
-  { name: "Misty (Gym Nước)", badge: "💧 Huy hiệu Nước", level: 18, dexId: 131, rewardXu: 110, rewardXp: 130 },
-  { name: "Lt. Surge (Gym Điện)", badge: "⚡ Huy hiệu Sấm", level: 24, dexId: 26, rewardXu: 140, rewardXp: 170 },
-  { name: "Erika (Gym Cỏ)", badge: "🌿 Huy hiệu Cầu Vồng", level: 30, dexId: 3, rewardXu: 170, rewardXp: 210 },
-  { name: "Sabrina (Gym Tâm Linh)", badge: "🔮 Huy hiệu Đầm Lầy", level: 36, dexId: 65, rewardXu: 210, rewardXp: 260 },
-  { name: "Lance (Tứ Đại Thiên Vương)", badge: "🐉 Huy hiệu Rồng", level: 44, dexId: 149, rewardXu: 280, rewardXp: 340 },
-  { name: "Cynthia (Quán Quân Sinnoh)", badge: "🖤 Huy hiệu Sinnoh", level: 52, dexId: 10058, rewardXu: 380, rewardXp: 440 },
-  { name: "Red (Huyền Thoại Đỉnh Núi Bạc)", badge: "👑 Huy hiệu Vô Địch", level: 62, dexId: 10044, rewardXu: 550, rewardXp: 600 },
+  {
+    name: "Brock (Gym Đá)",
+    badge: "🪨 Huy hiệu Đá",
+    rewardXu: 90,
+    rewardXp: 100,
+    team: [
+      { dexId: 66, level: 9 },
+      { dexId: 443, level: 11 },
+      { dexId: 248, level: 13 },
+    ],
+  },
+  {
+    name: "Misty (Gym Nước)",
+    badge: "💧 Huy hiệu Nước",
+    rewardXu: 120,
+    rewardXp: 140,
+    team: [
+      { dexId: 8, level: 15 },
+      { dexId: 134, level: 17 },
+      { dexId: 131, level: 19 },
+    ],
+  },
+  {
+    name: "Lt. Surge (Gym Điện)",
+    badge: "⚡ Huy hiệu Sấm",
+    rewardXu: 150,
+    rewardXp: 180,
+    team: [
+      { dexId: 25, level: 21 },
+      { dexId: 135, level: 23 },
+      { dexId: 26, level: 25 },
+    ],
+  },
+  {
+    name: "Erika (Gym Cỏ)",
+    badge: "🌿 Huy hiệu Cầu Vồng",
+    rewardXu: 180,
+    rewardXp: 220,
+    team: [
+      { dexId: 2, level: 27 },
+      { dexId: 254, level: 29 },
+      { dexId: 3, level: 31 },
+    ],
+  },
+  {
+    name: "Sabrina (Gym Tâm Linh)",
+    badge: "🔮 Huy hiệu Đầm Lầy",
+    rewardXu: 220,
+    rewardXp: 270,
+    team: [
+      { dexId: 196, level: 33 },
+      { dexId: 282, level: 35 },
+      { dexId: 65, level: 37 },
+    ],
+  },
+  {
+    name: "Lance (Tứ Đại Thiên Vương)",
+    badge: "🐉 Huy hiệu Rồng",
+    rewardXu: 290,
+    rewardXp: 350,
+    team: [
+      { dexId: 130, level: 41 },
+      { dexId: 373, level: 43 },
+      { dexId: 149, level: 45 },
+    ],
+  },
+  {
+    name: "Cynthia (Quán Quân Sinnoh)",
+    badge: "🖤 Huy hiệu Sinnoh",
+    rewardXu: 400,
+    rewardXp: 460,
+    team: [
+      { dexId: 448, level: 49 },
+      { dexId: 131, level: 51 },
+      { dexId: 10058, level: 53 },
+    ],
+  },
+  {
+    name: "Red (Huyền Thoại Đỉnh Núi Bạc)",
+    badge: "👑 Huy hiệu Vô Địch",
+    rewardXu: 600,
+    rewardXp: 650,
+    team: [
+      { dexId: 10034, level: 58 },
+      { dexId: 143, level: 60 },
+      { dexId: 10044, level: 63 },
+    ],
+  },
 ];
 
 function getSpecies(dexId) {
