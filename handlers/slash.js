@@ -127,22 +127,29 @@ function buildSlashDefinitions() {
     new SlashCommandBuilder().setName("cau").setDescription("Thả cần câu cá kiếm xu & nâng cấp cần"),
     new SlashCommandBuilder().setName("wordle").setDescription("Đoán từ tiếng Anh 5 chữ cái trong 6 lượt (+80 xu)"),
     new SlashCommandBuilder()
-      .setName("tft")
-      .setDescription("Đấu Trường Chân Lý Auto-Battler đồ họa 2D & Leo Rank")
+      .setName("poke")
+      .setDescription("Hệ thống Pokémon: Săn bắt, tiến hóa, đấu Gym & PvP")
       .addStringOption((o) =>
         o
           .setName("mode")
-          .setDescription("Chế độ chơi hoặc xem rank")
+          .setDescription("Chức năng Pokémon")
           .addChoices(
-            { name: "🤖 Solo (vs 7 AI)", value: "solo" },
-            { name: "⚔️ PvP (2-8 Người)", value: "pvp" },
-            { name: "🏅 Xem Rank TFT", value: "rank" },
-            { name: "👑 Bảng xếp hạng TFT", value: "top" },
-            { name: "📖 Hướng dẫn", value: "help" }
+            { name: "🎒 Chọn Pokémon khởi đầu (start)", value: "start" },
+            { name: "🌿 Đi săn Pokémon (hunt)", value: "hunt" },
+            { name: "📦 Túi & Đội hình (bag)", value: "bag" },
+            { name: "🏟️ Khiêu chiến Gym (battle)", value: "battle" },
+            { name: "⚔️ Thách đấu PvP (pvp)", value: "pvp" },
+            { name: "🛒 Cửa hàng Poké Ball (shop)", value: "shop" },
+            { name: "📖 Tra cứu Pokédex (dex)", value: "dex" },
+            { name: "🎁 Tiếp tế hằng ngày (daily)", value: "daily" },
+            { name: "🎀 Tặng Pokémon (gift)", value: "gift" },
+            { name: "👑 BXH Huấn Luyện Viên (top)", value: "top" },
+            { name: "❓ Hướng dẫn (help)", value: "help" }
           )
       )
-      .addIntegerOption((o) => o.setName("bet").setDescription("Tiền cược Xu (chế độ PvP)").setMinValue(0))
-      .addUserOption((o) => o.setName("user").setDescription("Người muốn xem Rank TFT")),
+      .addUserOption((o) => o.setName("user").setDescription("Đối thủ PvP (dùng với chế độ pvp)"))
+      .addIntegerOption((o) => o.setName("bet").setDescription("Tiền cược Xu (dùng với pvp)").setMinValue(0))
+      .addStringOption((o) => o.setName("query").setDescription("Tên hoặc số Pokédex (dùng với dex)")),
 
     // AI & Fun
     new SlashCommandBuilder()

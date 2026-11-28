@@ -58,7 +58,7 @@ const CATEGORIES = {
       { name: "mitrom", usage: "mitrom @user", aliases: "misteal", info: "Hái trộm cây đã chín của bạn bè." },
       { name: "micau", usage: "micau", aliases: "mifish, micauca", info: "Câu cá kiếm xu & nâng cấp cần câu." },
       { name: "miwordle", usage: "miwordle", aliases: "miwd", info: "Đoán từ tiếng Anh 5 chữ cái trong 6 lượt (+80 xu)." },
-      { name: "mitft", usage: "mitft <solo|pvp|rank|top|help>", aliases: "midtcl", info: "Đấu Trường Chân Lý Auto-Battler 2D (Solo 7 AI / PvP 2-8 người) & Leo Rank." },
+      { name: "mipoke", usage: "mipoke <start|hunt|bag|battle|pvp|shop|daily|gift|dex|top>", aliases: "mipokemon, mipkm", info: "Thu phục 78+ Pokémon (GIF 3D & Mega), đấu 8 Gym và PvP." },
     ],
   },
   ai: {
