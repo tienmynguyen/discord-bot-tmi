@@ -3,32 +3,13 @@ const {
   ButtonBuilder,
   ButtonStyle,
   EmbedBuilder,
+  AttachmentBuilder,
 } = require("discord.js");
 const { Chess } = require("chess.js");
 const { getBalance, addBalance } = require("../../economy/db");
+const { renderChessBoardPNG } = require("../../games/chessRenderer");
 
 const activeGames = new Set();
-
-function renderAsciiBoard(chess) {
-  const board = chess.board();
-  let out = "```\n";
-  out += "   a b c d e f g h\n";
-  out += "  +---------------+\n";
-  for (let r = 0; r < 8; r++) {
-    const rank = 8 - r;
-    const rowCells = board[r].map((piece) => {
-      if (!piece) return ".";
-      const sym = piece.type.toUpperCase();
-      return piece.color === "w" ? sym : sym.toLowerCase();
-    });
-    out += `${rank} |${rowCells.join(" ")}| ${rank}\n`;
-  }
-  out += "  +---------------+\n";
-  out += "   a b c d e f g h\n";
-  out += "```\n";
-  out += "*Trắng (CHỮ HOA): K=Vua, Q=Hậu, R=Xe, B=Tượng, N=Mã, P=Tốt | Đen (chữ thường)*";
-  return out;
-}
 
 function buildButtons(disabled = false, drawOfferBy = null) {
   const row = new ActionRowBuilder().addComponents(
@@ -111,15 +92,16 @@ module.exports = {
 
     const chess = new Chess();
     const players = {
-      w: { id: message.author.id, label: "Trắng (CHỮ HOA)" },
-      b: { id: opponent.id, label: "Đen (chữ thường)" },
+      w: { id: message.author.id, label: "⬜ Trắng" },
+      b: { id: opponent.id, label: "⬛ Đen" },
     };
 
+    let lastMoveObj = null;
     let lastMoveText = "Chưa có nước đi nào";
     let drawOfferBy = null; // "w" | "b" | null
     let moveCount = 0;
 
-    const buildEmbed = (statusOverride = null, color = "#2b2d31") => {
+    const buildBoardPayload = (statusOverride = null, color = "#2b2d31", disabled = false) => {
       const turnColor = chess.turn();
       const current = players[turnColor];
       const checkNotice = chess.inCheck() ? "\n⚠️ **ĐANG BỊ CHIẾU!**" : "";
@@ -133,20 +115,26 @@ module.exports = {
         `Lượt của: <@${current.id}> — **${current.label}**${checkNotice}${drawNotice}\n` +
         `👉 Nhắn nước đi vào chat (VD: \`e2e4\`, \`e4\`, \`Nf3\`, \`O-O\`) *(Thời gian vô hạn)*`;
 
-      return new EmbedBuilder()
+      const pngBuffer = renderChessBoardPNG(chess, lastMoveObj);
+      const attachment = new AttachmentBuilder(pngBuffer, { name: "board.png" });
+
+      const embed = new EmbedBuilder()
         .setColor(color)
         .setTitle("♟️ CỜ VUA")
         .setDescription(
           `⬜ Trắng: <@${players.w.id}> vs ⬛ Đen: <@${players.b.id}> | ${betNotice}\n` +
-          `📝 Nước vừa đi: **${lastMoveText}**\n\n` +
-          `${renderAsciiBoard(chess)}\n\n${status}`
-        );
+          `📝 Nước vừa đi: **${lastMoveText}**\n\n${status}`
+        )
+        .setImage("attachment://board.png");
+
+      return {
+        embeds: [embed],
+        files: [attachment],
+        components: buildButtons(disabled, disabled ? null : drawOfferBy),
+      };
     };
 
-    const boardMsg = await message.channel.send({
-      embeds: [buildEmbed()],
-      components: buildButtons(false, null),
-    });
+    const boardMsg = await message.channel.send(buildBoardPayload());
 
     // Thời gian vô hạn cho tới khi kết thúc ván
     const msgCollector = message.channel.createMessageCollector({
@@ -171,6 +159,7 @@ module.exports = {
 
       moveCount++;
       drawOfferBy = null;
+      lastMoveObj = move;
       lastMoveText = `${move.san} (${move.from}→${move.to})`;
       await m.delete().catch(() => {});
 
@@ -184,24 +173,19 @@ module.exports = {
           rewardMsg = `\n💰 <@${winner.id}> nhận **+${bet} xu** (Tổng: **${newWinBal} xu**) | <@${loser.id}> mất **-${bet} xu** (Còn: **${newLoseBal} xu**)`;
         }
         finishGame(`checkmate:${winner.id}`);
-        return boardMsg.edit({
-          embeds: [buildEmbed(`🏆 **CHIẾU HẾT!** <@${winner.id}> giành chiến thắng!${rewardMsg}`, "#00cc66")],
-          components: buildButtons(true, null),
-        }).catch(() => {});
+        return boardMsg.edit(
+          buildBoardPayload(`🏆 **CHIẾU HẾT!** <@${winner.id}> giành chiến thắng!${rewardMsg}`, "#00cc66", true)
+        ).catch(() => {});
       }
 
       if (chess.isDraw()) {
         finishGame("draw");
-        return boardMsg.edit({
-          embeds: [buildEmbed(`🤝 **HÒA CỜ!** Ván đấu kết thúc hòa.${bet > 0 ? " (Hoàn cược)" : ""}`, "#ffaa00")],
-          components: buildButtons(true, null),
-        }).catch(() => {});
+        return boardMsg.edit(
+          buildBoardPayload(`🤝 **HÒA CỜ!** Ván đấu kết thúc hòa.${bet > 0 ? " (Hoàn cược)" : ""}`, "#ffaa00", true)
+        ).catch(() => {});
       }
 
-      await boardMsg.edit({
-        embeds: [buildEmbed()],
-        components: buildButtons(false, null),
-      }).catch(() => {});
+      await boardMsg.edit(buildBoardPayload()).catch(() => {});
     });
 
     btnCollector.on("collect", async (interaction) => {
@@ -215,10 +199,9 @@ module.exports = {
       if (interaction.customId === "chess_resign") {
         if (moveCount === 0) {
           finishGame("cancelled");
-          return interaction.update({
-            embeds: [buildEmbed("🚫 Ván cờ đã được hủy trước khi bắt đầu.", "#888888")],
-            components: buildButtons(true, null),
-          });
+          return interaction.update(
+            buildBoardPayload("🚫 Ván cờ đã được hủy trước khi bắt đầu.", "#888888", true)
+          );
         }
 
         const loser = players[playerColor];
@@ -231,10 +214,9 @@ module.exports = {
         }
 
         finishGame(`resign:${winner.id}`);
-        return interaction.update({
-          embeds: [buildEmbed(`🏳️ <@${loser.id}> đã đầu hàng! 🏆 <@${winner.id}> thắng!${rewardMsg}`, "#00cc66")],
-          components: buildButtons(true, null),
-        });
+        return interaction.update(
+          buildBoardPayload(`🏳️ <@${loser.id}> đã đầu hàng! 🏆 <@${winner.id}> thắng!${rewardMsg}`, "#00cc66", true)
+        );
       }
 
       if (interaction.customId === "chess_draw") {
@@ -244,17 +226,13 @@ module.exports = {
 
         if (drawOfferBy && drawOfferBy !== playerColor) {
           finishGame("agreed_draw");
-          return interaction.update({
-            embeds: [buildEmbed(`🤝 **HÒA CỜ!** Hai bên đã đồng ý hòa.${bet > 0 ? " (Hoàn cược)" : ""}`, "#ffaa00")],
-            components: buildButtons(true, null),
-          });
+          return interaction.update(
+            buildBoardPayload(`🤝 **HÒA CỜ!** Hai bên đã đồng ý hòa.${bet > 0 ? " (Hoàn cược)" : ""}`, "#ffaa00", true)
+          );
         }
 
         drawOfferBy = playerColor;
-        return interaction.update({
-          embeds: [buildEmbed()],
-          components: buildButtons(false, drawOfferBy),
-        });
+        return interaction.update(buildBoardPayload());
       }
     });
   },
