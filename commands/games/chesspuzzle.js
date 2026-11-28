@@ -8,9 +8,9 @@ const {
 const { Chess } = require("chess.js");
 const puzzles = require("../../games/chessPuzzles.json");
 const { renderChessBoardPNG } = require("../../games/chessRenderer");
-const { getUserProfile, addBalance, setCpLevel } = require("../../economy/db");
+const { analyzeMate } = require("../../games/chessAI");
+const { getUserProfile, addBalance, addCpElo } = require("../../economy/db");
 
-const BET_COST = 100;
 const activeUsers = new Set();
 
 function tryMakeMove(chess, input) {
@@ -35,48 +35,23 @@ function tryMakeMove(chess, input) {
   return null;
 }
 
-// Kiểm tra bên vừa đi có ép chiếu hết được trong <= oppAndUsMovesLeft nước của mình không
-function canOpponentSurvive(chess, playerMovesLeft) {
-  if (chess.isCheckmate()) return false; // Đã chiếu hết!
-  if (playerMovesLeft <= 0) return true; // Hết lượt mà chưa chiếu hết
-
-  const oppMoves = chess.moves({ verbose: true });
-  if (oppMoves.length === 0) return true; // Hòa pat (stalemate)
-
-  for (const om of oppMoves) {
-    chess.move(om);
-    const hasMate = findWinningMove(chess, playerMovesLeft) !== null;
-    chess.undo();
-    if (!hasMate) return true; // Đối thủ thoát được ở nhánh này
-  }
-  return false;
+function uciToMoveObj(chess, uci) {
+  if (!uci || uci.length < 4) return null;
+  const from = uci.slice(0, 2);
+  const to = uci.slice(2, 4);
+  const promotion = uci.length > 4 ? uci[4] : undefined;
+  return (
+    chess
+      .moves({ verbose: true })
+      .find((m) => m.from === from && m.to === to && (!promotion || m.promotion === promotion)) || null
+  );
 }
 
-function findWinningMove(chess, playerMovesLeft) {
-  const moves = chess.moves({ verbose: true });
-  for (const m of moves) {
-    chess.move(m);
-    if (chess.isCheckmate()) {
-      chess.undo();
-      return m;
-    }
-    if (playerMovesLeft > 1) {
-      const survives = canOpponentSurvive(chess, playerMovesLeft - 1);
-      if (!survives) {
-        chess.undo();
-        return m;
-      }
-    }
-    chess.undo();
+function getEloDelta(mateIn, won) {
+  if (won) {
+    return mateIn === 5 ? 40 : mateIn === 4 ? 30 : 20;
   }
-  return null;
-}
-
-function pickOpponentReply(chess, playerMovesLeft) {
-  const oppMoves = chess.moves({ verbose: true });
-  if (oppMoves.length === 0) return null;
-  // Ưu tiên nước không bị chiếu hết ngay ở nước tiếp theo nếu có, hoặc chọn nước đầu tiên
-  return oppMoves[Math.floor(Math.random() * oppMoves.length)];
+  return mateIn === 5 ? -15 : mateIn === 4 ? -20 : -25;
 }
 
 module.exports = {
@@ -89,26 +64,38 @@ module.exports = {
       return message.reply("⚠️ Bạn đang có một thế cờ chưa giải xong!");
     }
 
+    let bet = 100;
+    if (args[0] !== undefined) {
+      bet = parseInt(args[0], 10);
+      if (isNaN(bet) || bet <= 0) {
+        return message.reply("❌ Số xu cược không hợp lệ! VD: `micp 100` hoặc `micp 500`.");
+      }
+    }
+
     const profile = await getUserProfile(uid);
-    if (profile.balance < BET_COST) {
+    if (profile.balance < bet) {
       return message.reply(
-        `❌ Bạn cần **${BET_COST} xu** để giải thế cờ (Hiện có: **${profile.balance} xu**). Dùng \`midiemdanh\` để nhận xu!`
+        `❌ Bạn cần **${bet} xu** để cược thế cờ này (Hiện có: **${profile.balance} xu**). Dùng \`midiemdanh\` để nhận xu!`
       );
     }
 
-    const cpLevel = Math.max(1, Math.min(puzzles.length, profile.cpLevel || 1));
-    const puzzle = puzzles[cpLevel - 1];
-    if (!puzzle) {
-      return message.reply("❌ Không tìm thấy dữ liệu thế cờ.");
+    if (!Array.isArray(puzzles) || puzzles.length === 0) {
+      return message.reply("❌ Chưa có dữ liệu thế cờ.");
     }
 
-    await addBalance(uid, -BET_COST);
+    // Random 1 trong 500 thế cờ (Mate in 3 / 4 / 5)
+    const puzzle = puzzles[Math.floor(Math.random() * puzzles.length)];
+    const userElo = profile.cpElo || 800;
+
+    await addBalance(uid, -bet);
     activeUsers.add(uid);
 
     const chess = new Chess(puzzle.fen);
     const playerColor = chess.turn();
     const colorLabel = playerColor === "w" ? "⬜ Trắng đi trước" : "⬛ Đen đi trước";
     let movesRemaining = puzzle.mateIn;
+    let stepIdx = 0;
+    let onMainLine = Array.isArray(puzzle.solution) && puzzle.solution.length > 0;
     let lastMoveObj = null;
 
     const buildPayload = (statusText, color = "#5865F2", disabled = false) => {
@@ -117,14 +104,14 @@ module.exports = {
 
       const embed = new EmbedBuilder()
         .setColor(color)
-        .setTitle(`🧩 THẾ CỜ VUA — LEVEL ${cpLevel}/1000`)
+        .setTitle(`🧩 THẾ CỜ VUA #${puzzle.id} — CHIẾU HẾT TRONG ${puzzle.mateIn} NƯỚC`)
         .setDescription(
-          `👤 Người giải: <@${uid}> | 💰 Cược: **${BET_COST} xu**\n` +
-          `🎯 Mục tiêu: **${colorLabel}** — Chiếu hết trong **${puzzle.mateIn} nước** *(Còn ${movesRemaining} nước)*\n\n` +
+          `👤 <@${uid}> (**${userElo} Elo**) | 💰 Cược: **${bet} xu**\n` +
+          `🎯 **${colorLabel}** — Còn **${movesRemaining}** nước để chiếu hết\n\n` +
           statusText
         )
         .setImage("attachment://puzzle.png")
-        .setFooter({ text: "Nhắn nước đi vào chat (VD: e2e4, Qh5, Nf3) • Hết giờ sau 2 phút" });
+        .setFooter({ text: "Nhắn nước đi vào chat (VD: e2e4, Qh5, Nf3) • Hết giờ sau 3 phút" });
 
       const row = new ActionRowBuilder().addComponents(
         new ButtonBuilder()
@@ -144,9 +131,9 @@ module.exports = {
 
     const msgCol = message.channel.createMessageCollector({
       filter: (m) => m.author.id === uid && !m.content.toLowerCase().startsWith(client.prefix || "mi"),
-      idle: 120000,
+      idle: 180000,
     });
-    const btnCol = puzzleMsg.createMessageComponentCollector({ time: 120000 });
+    const btnCol = puzzleMsg.createMessageComponentCollector({ time: 180000 });
 
     const finish = (reason) => {
       activeUsers.delete(uid);
@@ -167,40 +154,88 @@ module.exports = {
 
       // Nếu chiếu hết ngay!
       if (chess.isCheckmate()) {
-        const newBal = await addBalance(uid, BET_COST * 2);
-        const nextLv = Math.min(puzzles.length, cpLevel + 1);
-        await setCpLevel(uid, nextLv);
+        const newBal = await addBalance(uid, bet * 2);
+        const eloDelta = getEloDelta(puzzle.mateIn, true);
+        const newElo = await addCpElo(uid, eloDelta);
         finish("win");
         return puzzleMsg.edit(
           buildPayload(
-            `🏆 **CHÍNH XÁC! CHIẾU HẾT!**\n💰 Bạn nhận **+${BET_COST} xu** lời (Tổng: **${newBal} xu**)\n📈 Đã mở khóa **Level ${nextLv}**!`,
+            `🏆 **CHÍNH XÁC! CHIẾU HẾT!**\n` +
+            `💰 Nhận **+${bet} xu** lời (Tổng: **${newBal} xu**)\n` +
+            `📈 Elo: **${userElo} → ${newElo}** (**+${eloDelta} Elo**)!`,
             "#00cc66",
             true
           )
         ).catch(() => {});
       }
 
-      // Kiểm tra xem nước vừa đi có ép chiếu hết trong (movesRemaining - 1) nước không
-      const oppCanEscape = canOpponentSurvive(chess, movesRemaining - 1);
-      if (oppCanEscape || movesRemaining <= 1) {
-        // Sai nước! Tìm gợi ý nước đúng từ vị trí trước đó
-        const hintBoard = new Chess(snapshotFen);
-        const best = findWinningMove(hintBoard, movesRemaining);
-        const hintText = best ? ` (Gợi ý nước đúng: \`${best.san}\` / \`${best.from}${best.to}\`)` : "";
-        const curBal = await getUserProfile(uid).then((p) => p.balance);
+      // Kiểm tra nhanh theo đáp án chuẩn của Lichess trước (0ms)
+      const moveUci = move.from + move.to + (move.promotion || "");
+      const expectedUci = onMainLine ? puzzle.solution[stepIdx] : null;
+
+      if (expectedUci && moveUci === expectedUci) {
+        movesRemaining--;
+        const replyUci = puzzle.solution[stepIdx + 1];
+        stepIdx += 2;
+        const replyMove = uciToMoveObj(chess, replyUci);
+        if (replyMove) {
+          chess.move(replyMove);
+          lastMoveObj = replyMove;
+        }
+        return puzzleMsg.edit(
+          buildPayload(
+            `✅ Nước **${move.san}** chuẩn xác! Đối thủ đáp trả: **${replyMove?.san || "?"}**.\n👉 Tiếp tục tìm nước chiếu hết! (Còn **${movesRemaining}** nước)`
+          )
+        ).catch(() => {});
+      }
+
+      onMainLine = false;
+
+      if (movesRemaining <= 1) {
+        const curBal = (await getUserProfile(uid)).balance;
+        const eloDelta = getEloDelta(puzzle.mateIn, false);
+        const newElo = await addCpElo(uid, eloDelta);
         finish("lose");
         return puzzleMsg.edit(
           buildPayload(
-            `❌ **SAI RỒI!** Nước **${move.san}** không thể chiếu hết trong số bước quy định.${hintText}\n💸 Mất **${BET_COST} xu** (Còn: **${curBal} xu**) • Vẫn ở **Level ${cpLevel}**.`,
+            `❌ **SAI RỒI!** Nước **${move.san}** không chiếu hết được ở nước cuối.\n` +
+            `💸 Mất **${bet} xu** (Còn: **${curBal} xu**) | 📉 Elo: **${userElo} → ${newElo}** (**${eloDelta} Elo**).`,
             "#ff4444",
             true
           )
         ).catch(() => {});
       }
 
-      // Đúng bước trung gian! Bot tự đi nước đáp trả của đối thủ
+      // Nếu người chơi đi nước khác đáp án chính, dùng Stockfish kiểm tra xem có ép chiếu hết không
+      const oppAnalysis = await analyzeMate(chess.fen(), 220);
+      const oppMate = oppAnalysis?.mate;
+      const isForcedMate = oppMate !== null && oppMate < 0 && Math.abs(oppMate) <= movesRemaining - 1;
+
+      if (!isForcedMate) {
+        let hint = "";
+        if (expectedUci) {
+          hint = ` (Gợi ý nước đúng: \`${expectedUci}\`)`;
+        } else {
+          const bestBefore = await analyzeMate(snapshotFen, 220);
+          if (bestBefore?.bestMove) hint = ` (Gợi ý nước đúng: \`${bestBefore.bestMove}\`)`;
+        }
+        const curBal = (await getUserProfile(uid)).balance;
+        const eloDelta = getEloDelta(puzzle.mateIn, false);
+        const newElo = await addCpElo(uid, eloDelta);
+        finish("lose");
+        return puzzleMsg.edit(
+          buildPayload(
+            `❌ **SAI RỒI!** Nước **${move.san}** làm mất thế chiếu hết bắt buộc.${hint}\n` +
+            `💸 Mất **${bet} xu** (Còn: **${curBal} xu**) | 📉 Elo: **${userElo} → ${newElo}** (**${eloDelta} Elo**).`,
+            "#ff4444",
+            true
+          )
+        ).catch(() => {});
+      }
+
+      // Đúng nhánh phụ! Máy đi nước phòng thủ mạnh nhất của Stockfish
       movesRemaining--;
-      const replyMove = pickOpponentReply(chess, movesRemaining);
+      const replyMove = uciToMoveObj(chess, oppAnalysis.bestMove) || chess.moves({ verbose: true })[0];
       if (replyMove) {
         chess.move(replyMove);
         lastMoveObj = replyMove;
@@ -218,11 +253,13 @@ module.exports = {
         return interaction.reply({ content: "❌ Đây là thế cờ của người khác!", ephemeral: true });
       }
       if (interaction.customId === "cp_giveup") {
-        const curBal = await getUserProfile(uid).then((p) => p.balance);
+        const curBal = (await getUserProfile(uid)).balance;
+        const eloDelta = getEloDelta(puzzle.mateIn, false);
+        const newElo = await addCpElo(uid, eloDelta);
         finish("giveup");
         return interaction.update(
           buildPayload(
-            `🏳️ Bạn đã bỏ cuộc! Mất **${BET_COST} xu** (Còn: **${curBal} xu**).`,
+            `🏳️ Bạn đã bỏ cuộc! Mất **${bet} xu** (Còn: **${curBal} xu**) | 📉 Elo: **${userElo} → ${newElo}** (**${eloDelta} Elo**).`,
             "#888888",
             true
           )
@@ -234,10 +271,12 @@ module.exports = {
       activeUsers.delete(uid);
       if (!btnCol.ended) btnCol.stop(reason);
       if (reason === "idle") {
-        const curBal = await getUserProfile(uid).then((p) => p.balance);
+        const curBal = (await getUserProfile(uid)).balance;
+        const eloDelta = getEloDelta(puzzle.mateIn, false);
+        const newElo = await addCpElo(uid, eloDelta);
         await puzzleMsg.edit(
           buildPayload(
-            `⏰ Hết thời gian 2 phút! Mất **${BET_COST} xu** (Còn: **${curBal} xu**).`,
+            `⏰ Hết thời gian 3 phút! Mất **${bet} xu** (Còn: **${curBal} xu**) | 📉 Elo: **${userElo} → ${newElo}** (**${eloDelta} Elo**).`,
             "#888888",
             true
           )
@@ -246,4 +285,3 @@ module.exports = {
     });
   },
 };
-

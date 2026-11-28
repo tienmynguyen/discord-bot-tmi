@@ -130,4 +130,63 @@ async function chooseBotMove(chess, difficulty = "medium") {
   return fallbackMove(chess);
 }
 
-module.exports = { chooseBotMove };
+function analyzeMate(fen, moveTimeMs = 200) {
+  const task = () =>
+    new Promise((resolve, reject) => {
+      let timer;
+      try {
+        const engine = getEngine();
+        let bestMate = null;
+        let bestMove = null;
+
+        const initAndGo = () => {
+          currentListener = (line) => {
+            const m = line.match(/score mate (-?\d+)/);
+            if (m) {
+              bestMate = parseInt(m[1], 10);
+            } else if (line.includes("score cp ")) {
+              bestMate = null;
+            }
+            if (line.startsWith("bestmove")) {
+              clearTimeout(timer);
+              currentListener = null;
+              const parts = line.split(/\s+/);
+              bestMove = parts[1] && parts[1] !== "(none)" ? parts[1] : null;
+              resolve({ mate: bestMate, bestMove });
+            }
+          };
+          sendUci(engine, "setoption name Skill Level value 20");
+          sendUci(engine, `position fen ${fen}`);
+          sendUci(engine, `go movetime ${moveTimeMs}`);
+        };
+
+        timer = setTimeout(() => {
+          currentListener = null;
+          reject(new Error("Stockfish mate timeout"));
+        }, moveTimeMs + 3000);
+
+        if (!engineReady) {
+          currentListener = (line) => {
+            if (line === "readyok") {
+              engineReady = true;
+              initAndGo();
+            }
+          };
+          sendUci(engine, "uci");
+          sendUci(engine, "isready");
+        } else {
+          initAndGo();
+        }
+      } catch (err) {
+        clearTimeout(timer);
+        currentListener = null;
+        reject(err);
+      }
+    });
+
+  const next = queue.then(task, task);
+  queue = next.catch(() => {});
+  return next;
+}
+
+module.exports = { chooseBotMove, analyzeMate };

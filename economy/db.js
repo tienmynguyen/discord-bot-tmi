@@ -36,14 +36,14 @@ function ensureLocalUser(db, userId) {
       streak: 0,
       titles: [],
       activeTitle: null,
-      cpLevel: 1,
+      cpElo: 800,
     };
   }
   if (typeof db[userId].balance !== "number") db[userId].balance = DEFAULT_BALANCE;
   if (typeof db[userId].streak !== "number") db[userId].streak = 0;
   if (!Array.isArray(db[userId].titles)) db[userId].titles = [];
   if (db[userId].activeTitle === undefined) db[userId].activeTitle = null;
-  if (typeof db[userId].cpLevel !== "number") db[userId].cpLevel = 1;
+  if (typeof db[userId].cpElo !== "number") db[userId].cpElo = 800;
   return db[userId];
 }
 
@@ -65,7 +65,7 @@ async function ensureMongoUser(col, userId) {
         streak: 0,
         titles: [],
         activeTitle: null,
-        cpLevel: 1,
+        cpElo: 800,
       },
     },
     { upsert: true }
@@ -83,7 +83,7 @@ async function getUserProfile(userId) {
       streak: doc.streak ?? 0,
       titles: Array.isArray(doc.titles) ? doc.titles : [],
       activeTitle: doc.activeTitle ?? null,
-      cpLevel: doc.cpLevel ?? 1,
+      cpElo: doc.cpElo ?? 800,
     };
   }
 
@@ -94,18 +94,21 @@ async function getUserProfile(userId) {
   return { ...user };
 }
 
-async function setCpLevel(userId, level) {
+async function addCpElo(userId, delta) {
   const col = await getUsersCollection();
   if (col) {
     await ensureMongoUser(col, userId);
-    await col.updateOne({ _id: userId }, { $set: { cpLevel: level } });
-    return level;
+    const current = await col.findOne({ _id: userId });
+    const baseElo = typeof current?.cpElo === "number" ? current.cpElo : 800;
+    const nextElo = Math.max(100, baseElo + delta);
+    await col.updateOne({ _id: userId }, { $set: { cpElo: nextElo } });
+    return nextElo;
   }
   const db = loadLocalDB();
   const user = ensureLocalUser(db, userId);
-  user.cpLevel = level;
+  user.cpElo = Math.max(100, (user.cpElo ?? 800) + delta);
   saveLocalDB(db);
-  return level;
+  return user.cpElo;
 }
 
 async function getBalance(userId) {
@@ -281,5 +284,5 @@ module.exports = {
   claimDaily,
   getTopBalances,
   buyShopTitle,
-  setCpLevel,
+  addCpElo,
 };

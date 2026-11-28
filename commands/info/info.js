@@ -108,6 +108,7 @@ module.exports = {
         { name: "🤖 Loại", value: user.bot ? "Bot" : "Người dùng", inline: true },
         { name: "💰 Số dư", value: `**${ecoProfile.balance} xu**`, inline: true },
         { name: "🎖️ Danh hiệu", value: ecoProfile.activeTitle || "Chưa có", inline: true },
+        { name: "♟️ Elo Thế Cờ", value: `**${ecoProfile.cpElo || 800} Elo**`, inline: true },
         { name: "🔥 Chuỗi điểm danh", value: `${ecoProfile.streak || 0} ngày`, inline: true },
         { name: "📅 Tạo tài khoản", value: toDiscordTimestamp(user.createdAt), inline: false }
       );
